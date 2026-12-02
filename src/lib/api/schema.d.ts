@@ -1941,6 +1941,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/drafts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Drafts
+         * @description Your own drafts, newest first (e.g. kind=campaign for the Campaigns page).
+         */
+        get: operations["list_drafts_api_drafts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/drafts/{kind}/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Draft */
+        get: operations["get_draft_api_drafts__kind___key__get"];
+        /**
+         * Save Draft
+         * @description Save what's written so far (called a moment after typing stops, and when leaving the page).
+         */
+        put: operations["save_draft_api_drafts__kind___key__put"];
+        post?: never;
+        /**
+         * Delete Draft
+         * @description Discard a draft (nothing happens if there isn't one).
+         */
+        delete: operations["delete_draft_api_drafts__kind___key__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2178,6 +2223,8 @@ export interface components {
             mailbox_ids?: number[];
             /** Deals Service Key */
             deals_service_key?: string | null;
+            /** Draft Key */
+            draft_key?: string | null;
         };
         /** CampaignOut */
         CampaignOut: {
@@ -2770,6 +2817,63 @@ export interface components {
              * @default true
              */
             done: boolean;
+        };
+        /** DraftDetail */
+        DraftDetail: {
+            /** Kind */
+            kind: string;
+            /** Key */
+            key: string;
+            /** Title */
+            title: string;
+            /** Campaign Id */
+            campaign_id: number | null;
+            /** Reply Id */
+            reply_id: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Data */
+            data: {
+                [key: string]: unknown;
+            };
+        };
+        /** DraftIn */
+        DraftIn: {
+            /** Data */
+            data: {
+                [key: string]: unknown;
+            };
+        };
+        /** DraftOut */
+        DraftOut: {
+            /** Kind */
+            kind: string;
+            /** Key */
+            key: string;
+            /** Title */
+            title: string;
+            /** Campaign Id */
+            campaign_id: number | null;
+            /** Reply Id */
+            reply_id: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
         };
         /** DuplicateOut */
         DuplicateOut: {
@@ -4040,6 +4144,8 @@ export interface components {
             /** Thread */
             thread: components["schemas"]["ThreadItem"][];
             details: components["schemas"]["LeadDetails"];
+            /** Writing */
+            writing?: components["schemas"]["WritingOut"][];
         };
         /**
          * ReplyKind
@@ -4477,6 +4583,21 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /**
+         * WritingOut
+         * @description Someone with a half-written answer to this reply (an auto-draft), so two people don't both answer.
+         */
+        WritingOut: {
+            /** User Id */
+            user_id: number;
+            /** Name */
+            name: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
         };
         /** CountOut */
         app__api__duplicates__CountOut: {
@@ -8234,6 +8355,135 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["TryOut"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_drafts_api_drafts_get: {
+        parameters: {
+            query?: {
+                kind?: ("campaign" | "campaign_edit" | "reply") | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_draft_api_drafts__kind___key__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: "campaign" | "campaign_edit" | "reply";
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_draft_api_drafts__kind___key__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: "campaign" | "campaign_edit" | "reply";
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DraftIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_draft_api_drafts__kind___key__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: "campaign" | "campaign_edit" | "reply";
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

@@ -43,6 +43,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { api, type Schemas, unwrap } from "@/lib/api/client";
 import { dealsStage, overdue, usd } from "@/lib/deals";
+import { draftStatusText, type Restored, useAutoDraft, useRestoredDraft } from "@/lib/drafts";
 import { formatDate, formatDateTime, formatRelative, initials } from "@/lib/format";
 import { REPLY_COUNT_KEY, useReplyCount } from "@/lib/replies";
 import { canEdit, useCurrentUser } from "@/lib/session";
@@ -532,11 +533,30 @@ function ReplyRow({
   );
 }
 
-function Conversation({ id, onClose, onFinished }: { id: number; onClose: () => void; onFinished: () => void }) {
+type ConversationProps = { id: number; onClose: () => void; onFinished: () => void };
+type AnswerDraft = { text: string };
+const NO_ANSWER: AnswerDraft = { text: "" };
+
+/** One reply and its thread. A half-written answer is kept as a draft and comes back when it's opened again. */
+function Conversation(props: ConversationProps) {
+  const me = useCurrentUser();
+  const loaded = useRestoredDraft<AnswerDraft>("reply", String(props.id), canEdit(me.role));
+  if (!loaded.ready) return <Skeleton className={cn("h-96", PANE_HEIGHT)} />;
+  return <ConversationBody {...props} restored={loaded.restored} server={loaded.server} />;
+}
+
+function ConversationBody({
+  id,
+  onClose,
+  onFinished,
+  restored,
+  server,
+}: ConversationProps & { restored: Restored<AnswerDraft> | null; server: string | null }) {
   const me = useCurrentUser();
   const editable = canEdit(me.role);
   const queryClient = useQueryClient();
-  const [answer, setAnswer] = useState("");
+  const [answer, setAnswer] = useState(restored?.data.text ?? "");
+  const [restoredAt, setRestoredAt] = useState(restored?.data.text ? restored.at : null);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [manageOpen, setManageOpen] = useState(false);
   const markedRead = useRef(false);
@@ -581,10 +601,22 @@ function Conversation({ id, onClose, onFinished }: { id: number; onClose: () => 
       refresh(r.reply);
       if (r.ok) {
         setAnswer("");
+        setRestoredAt(null);
         toast.success(`Answer sent. ${r.detail}`);
       }
     },
   });
+
+  const draft = useAutoDraft({
+    kind: "reply",
+    key: String(id),
+    value: { text: answer },
+    baseline: NO_ANSWER,
+    server,
+    paused: send.isPending,
+    enabled: editable,
+  });
+  const draftText = draftStatusText(draft.status, draft.savedAt);
 
   // Opening an unread reply marks it read for everyone (it's a shared inbox).
   const data = reply.data;
@@ -705,6 +737,31 @@ function Conversation({ id, onClose, onFinished }: { id: number; onClose: () => 
               submit();
             }}
           >
+            {data.writing
+              ?.filter((w) => w.user_id !== me.id)
+              .map((w) => (
+                <p key={w.user_id} className="text-xs text-muted-foreground">
+                  {w.name} is also writing an answer (draft saved {formatRelative(w.updated_at)}).
+                </p>
+              ))}
+            {restoredAt && (
+              <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                Your unsent answer from {formatDateTime(restoredAt)} is back.
+                <Button
+                  type="button"
+                  variant="link"
+                  size="sm"
+                  className="h-auto p-0 text-xs"
+                  onClick={() => {
+                    void draft.discard();
+                    setAnswer("");
+                    setRestoredAt(null);
+                  }}
+                >
+                  Discard it
+                </Button>
+              </p>
+            )}
             <label htmlFor="answer" className="sr-only">
               Answer
             </label>
@@ -753,6 +810,11 @@ function Conversation({ id, onClose, onFinished }: { id: number; onClose: () => 
               <span className="hidden flex-1 text-xs text-muted-foreground sm:block">
                 From {data.mailbox_email}. Ctrl+Enter (⌘+Enter) sends.
               </span>
+              {draftText && (
+                <span className="text-xs text-muted-foreground" aria-live="polite">
+                  {draftText}
+                </span>
+              )}
               <Button type="submit" size="sm" className="ml-auto" disabled={send.isPending || !answer.trim()}>
                 <SendIcon data-icon="inline-start" /> {send.isPending ? "Sending…" : "Send"}
               </Button>
