@@ -1,7 +1,7 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
-import { MegaphoneIcon, PlusIcon } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { FilePenLineIcon, MegaphoneIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -15,7 +15,8 @@ import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api, type Campaign, unwrap } from "@/lib/api/client";
-import { formatDate } from "@/lib/format";
+import { DRAFTS_KEY, type DraftKind, deleteDraft } from "@/lib/drafts";
+import { formatDate, formatRelative } from "@/lib/format";
 import { canEdit, useCurrentUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { CampaignStatusBadge } from "./campaign-status";
@@ -57,6 +58,7 @@ export function CampaignsView() {
   return (
     <div className="grid gap-6">
       <PageHeader title="Campaigns" description="Write an email once, send it to a group, and follow its progress." actions={newButton} />
+      {canEdit(me.role) && <UnfinishedDrafts />}
       {campaigns.error ? (
         <QueryError error={campaigns.error} onRetry={() => campaigns.refetch()} />
       ) : campaigns.isPending ? (
@@ -161,5 +163,55 @@ export function CampaignsView() {
         </div>
       )}
     </div>
+  );
+}
+
+/** Your campaigns that were being written when you left (auto-drafts): continue or throw away. */
+function UnfinishedDrafts() {
+  const me = useCurrentUser();
+  const queryClient = useQueryClient();
+  const drafts = useQuery({
+    queryKey: [...DRAFTS_KEY, "campaigns", me.id],
+    queryFn: () => unwrap(api.GET("/api/drafts")),
+    select: (list) => list.filter((d) => d.kind === "campaign" || d.kind === "campaign_edit"),
+  });
+  const remove = useMutation({
+    mutationFn: (d: { kind: string; key: string }) => deleteDraft(me.id, d.kind as DraftKind, d.key),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: DRAFTS_KEY }),
+  });
+  if (!drafts.data?.length) return null;
+  return (
+    <section className="grid gap-2 rounded-xl border border-dashed p-4" aria-labelledby="unfinished-drafts">
+      <h2 id="unfinished-drafts" className="flex items-center gap-2 text-sm font-medium">
+        <FilePenLineIcon className="size-4 text-muted-foreground" /> Not finished yet
+      </h2>
+      <p className="text-xs text-muted-foreground">
+        Saved automatically while you typed. Only you see these; nothing is sent from a draft.
+      </p>
+      <ul className="grid gap-1">
+        {drafts.data.map((d) => (
+          <li key={`${d.kind}-${d.key}`} className="flex flex-wrap items-center justify-between gap-2 py-1">
+            <Link
+              className="min-w-0 truncate text-sm font-medium underline-offset-4 hover:underline"
+              href={d.kind === "campaign" ? `/campaigns/new?draft=${encodeURIComponent(d.key)}` : `/campaigns/${d.campaign_id}`}
+            >
+              {d.title}
+            </Link>
+            <span className="flex items-center gap-2 text-xs text-muted-foreground">
+              saved {formatRelative(d.updated_at)}
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={`Delete the draft ${d.title}`}
+                disabled={remove.isPending}
+                onClick={() => remove.mutate(d)}
+              >
+                <Trash2Icon />
+              </Button>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

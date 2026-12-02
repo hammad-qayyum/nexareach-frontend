@@ -218,7 +218,8 @@ export function CampaignDetail() {
                 submitLabel="Save changes"
                 pending={update.isPending}
                 error={update.error?.message}
-                onSubmit={(values) => update.mutate(values)}
+                draft={{ kind: "campaign_edit", key: String(c.id) }}
+                onSubmit={(values, draft) => update.mutate(values, { onSuccess: draft.committed })}
               />
             </>
           ) : (

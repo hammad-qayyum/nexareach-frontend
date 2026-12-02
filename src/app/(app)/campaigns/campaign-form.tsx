@@ -4,7 +4,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import type { Editor } from "@tiptap/react";
 import { EyeIcon, PlusIcon, Trash2Icon, TriangleAlertIcon } from "lucide-react";
 import Link from "next/link";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useMemo, useRef, useState } from "react";
 import { PickList } from "@/components/long-list";
 import { RichEditor, textToHtml } from "@/components/rich-editor";
 import { SearchableSelect } from "@/components/searchable-select";
@@ -21,6 +21,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { api, type Campaign, type Schemas, unwrap } from "@/lib/api/client";
+import { draftStatusText, type Restored, useAutoDraft, useRestoredDraft } from "@/lib/drafts";
+import { formatDateTime } from "@/lib/format";
 import { useMe } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
@@ -157,8 +159,34 @@ function DealsService({ value, onChange }: { value: string; onChange: (key: stri
   );
 }
 
-/** Create or edit a campaign. `paused` locks the recipient groups (the list is fixed once sending starts). */
-export function CampaignForm({
+/** What a campaign draft keeps: the form as typed, and whether a send-time zone was chosen yet. */
+type CampaignDraft = CampaignValues & { tz_chosen: boolean };
+
+type CampaignFormProps = {
+  campaign?: Campaign;
+  initialGroupId?: number | null;
+  paused?: boolean;
+  submitLabel: string;
+  pending: boolean;
+  error?: string;
+  /** `committed`: call once the campaign is really saved, so no draft is kept for it. */
+  onSubmit: (values: CampaignValues, draft: { committed: () => void }) => void;
+  /** Keep what's typed as an auto-draft: a new campaign's own key, or the campaign's id for its edits. */
+  draft?: { kind: "campaign" | "campaign_edit"; key: string };
+};
+
+/**
+ * Create or edit a campaign. `paused` locks the recipient groups (the list is fixed once sending starts).
+ * With `draft`, what's typed is kept while typing and on leaving, and comes back when the form opens again.
+ */
+export function CampaignForm(props: CampaignFormProps) {
+  // The draft is read before the form appears: the HTML editor only takes its content once.
+  const loaded = useRestoredDraft<CampaignDraft>(props.draft?.kind ?? "campaign", props.draft?.key ?? null, !!props.draft);
+  if (!loaded.ready) return <Skeleton className="h-96" />;
+  return <CampaignFormBody {...props} restored={loaded.restored} server={loaded.server} serverTitle={loaded.title} />;
+}
+
+function CampaignFormBody({
   campaign,
   initialGroupId = null,
   paused = false,
@@ -166,18 +194,47 @@ export function CampaignForm({
   pending,
   error,
   onSubmit,
-}: {
-  campaign?: Campaign;
-  initialGroupId?: number | null;
-  paused?: boolean;
-  submitLabel: string;
-  pending: boolean;
-  error?: string;
-  onSubmit: (values: CampaignValues) => void;
-}) {
-  const [v, setV] = useState<CampaignValues>(() => initialValues(campaign, initialGroupId));
+  draft: draftKey,
+  restored,
+  server,
+  serverTitle,
+}: CampaignFormProps & { restored: Restored<CampaignDraft> | null; server: string | null; serverTitle: string | null }) {
+  const baseline = useMemo<CampaignDraft>(
+    () => ({ ...initialValues(campaign, initialGroupId), tz_chosen: Boolean(campaign) }),
+    [campaign, initialGroupId],
+  );
+  const [v, setV] = useState<CampaignValues>(() => {
+    const start = initialValues(campaign, initialGroupId);
+    if (!restored) return start;
+    // Only the form's own fields come back (tz_chosen has its own state below).
+    const typed = Object.fromEntries(Object.keys(start).map((k) => [k, k in restored.data ? restored.data[k as keyof CampaignValues] : start[k as keyof CampaignValues]]));
+    return typed as CampaignValues;
+  });
   // A new campaign must choose whose clock it sends by; an existing one already has.
-  const [tzChosen, setTzChosen] = useState(Boolean(campaign));
+  const [tzChosen, setTzChosen] = useState(restored?.data.tz_chosen ?? Boolean(campaign));
+  const [restoredAt, setRestoredAt] = useState(restored?.at ?? null);
+  const draftValue = useMemo<CampaignDraft>(() => ({ ...v, tz_chosen: tzChosen }), [v, tzChosen]);
+  const draft = useAutoDraft({
+    kind: draftKey?.kind ?? "campaign",
+    key: draftKey?.key ?? null,
+    value: draftValue,
+    baseline,
+    server,
+    serverTitle,
+    paused: pending,
+    enabled: !!draftKey,
+  });
+  // A new campaign without a name yet is saved under the draft's temporary name.
+  const temporaryName = !campaign && draft.title ? draft.title : null;
+  const name = v.name.trim() || temporaryName || "";
+
+  async function discardDraft() {
+    await draft.discard();
+    const { tz_chosen, ...values } = baseline;
+    setV(values);
+    setTzChosen(tz_chosen);
+    setRestoredAt(null);
+  }
   const set = <K extends keyof CampaignValues>(key: K, value: CampaignValues[K]) => setV((s) => ({ ...s, [key]: value }));
   const bodyRef = useRef<HTMLTextAreaElement>(null);
   const subjectRef = useRef<HTMLInputElement>(null);
@@ -324,12 +381,30 @@ export function CampaignForm({
   return (
     <form
       className="grid gap-6"
-      onSubmit={(e) => {
+      onSubmit={async (e) => {
         e.preventDefault();
-        if (!scheduleError && !followUpError)
-          onSubmit({ ...v, follow_ups_enabled: v.follow_ups_enabled && v.follow_ups.length > 0 });
+        if (scheduleError || followUpError || !name) return;
+        // No name typed: use the temporary name of what's written now (saving the draft gives the latest one).
+        const finalName = v.name.trim() || (await draft.saveNow()) || name;
+        onSubmit(
+          { ...v, name: finalName, follow_ups_enabled: v.follow_ups_enabled && v.follow_ups.length > 0 },
+          { committed: draft.committed },
+        );
       }}
     >
+      {restoredAt && (
+        <Alert>
+          <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+            <span>
+              {campaign ? "Your unsaved changes" : "Your draft"} from {formatDateTime(restoredAt)} {campaign ? "are" : "is"}{" "}
+              back. Nothing is saved to the campaign until you press {submitLabel}.
+            </span>
+            <Button type="button" variant="outline" size="sm" onClick={() => void discardDraft()}>
+              {campaign ? "Discard changes" : "Start over"}
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
       <Card>
         <CardHeader>
           <CardTitle>Who gets it</CardTitle>
@@ -343,9 +418,12 @@ export function CampaignForm({
                 value={v.name}
                 onChange={(e) => set("name", e.target.value)}
                 maxLength={200}
-                placeholder="UAE logistics, November"
-                required
+                placeholder={temporaryName ?? "UAE logistics, November"}
+                required={!temporaryName}
               />
+              {temporaryName && !v.name.trim() && (
+                <FieldDescription>Until you name it, it&apos;s saved as &ldquo;{temporaryName}&rdquo;.</FieldDescription>
+              )}
             </Field>
             <DealsService value={v.deals_service_key} onChange={(key) => set("deals_service_key", key)} />
             <div className="grid gap-6 md:grid-cols-2">
@@ -795,8 +873,13 @@ export function CampaignForm({
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       )}
-      <div className="flex justify-end">
-        <Button type="submit" disabled={pending || !v.name.trim() || !!scheduleError || !!followUpError}>
+      <div className="flex flex-wrap items-center justify-end gap-3">
+        {draftStatusText(draft.status, draft.savedAt) && (
+          <span className="text-xs text-muted-foreground" aria-live="polite">
+            {draftStatusText(draft.status, draft.savedAt)}
+          </span>
+        )}
+        <Button type="submit" disabled={pending || !name || !!scheduleError || !!followUpError}>
           {pending ? "Saving…" : submitLabel}
         </Button>
       </div>
