@@ -601,7 +601,9 @@ function Recipients({ campaign }: { campaign: Campaign }) {
                   <p className="text-muted-foreground">
                     {open.sent_copy_saved
                       ? "A copy was saved in the mailbox's Sent folder."
-                      : "The email was sent, but saving a copy in the Sent folder failed."}
+                      : `The email was sent, but saving a copy in the Sent folder failed${
+                          open.sent_copy_error ? `: ${open.sent_copy_error}` : "."
+                        }`}
                   </p>
                 )}
                 {followUpDetail(open) && <p>{followUpDetail(open)}</p>}

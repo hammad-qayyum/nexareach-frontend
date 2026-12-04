@@ -229,6 +229,12 @@ export function MailboxesView() {
                       <span className="block text-xs">
                         {m.imap_host ? `Sent copy: ${m.sent_folder ?? `via ${m.imap_host}`}` : "No Sent copy or reply check"}
                       </span>
+                      {m.imap_host && m.sent_copy_error && (
+                        <span className="block text-xs text-destructive">
+                          Sent copy failing
+                          {m.sent_copy_error_at ? ` (${formatRelative(m.sent_copy_error_at)})` : ""}: {m.sent_copy_error}
+                        </span>
+                      )}
                       {m.imap_host && (
                         <span className={cn("block text-xs", m.inbox_error && "text-destructive")}>
                           {m.inbox_error
