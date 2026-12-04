@@ -3851,6 +3851,8 @@ export interface components {
             ramp_start_limit?: number | null;
             /** Warmup Enabled */
             warmup_enabled?: boolean | null;
+            /** Auth Method */
+            auth_method?: "GOOGLE_ADMIN" | null;
         };
         /** MailboxWarmup */
         MailboxWarmup: {

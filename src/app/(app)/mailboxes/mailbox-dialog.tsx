@@ -524,6 +524,9 @@ function PasswordForm({
             </AlertDescription>
           </Alert>
         )}
+        {google && mailbox && !switching && (
+          <GoogleSwitch mailbox={mailbox} onSaved={onSaved} onChanged={onChanged} />
+        )}
         <div className="grid gap-4 sm:grid-cols-2">
           <EmailField
             value={email}
@@ -740,7 +743,6 @@ function GoogleEdit({ mailbox, onUsePassword, onCancel, onSaved, onChanged }: Do
       ),
     onSuccess: (m) => afterSave(m, onSaved, onChanged),
   });
-  const reconnect = useMutation({ mutationFn: () => startGoogleConnect(mailbox.id) });
   return (
     <form
       className="grid gap-5"
@@ -757,17 +759,12 @@ function GoogleEdit({ mailbox, onUsePassword, onCancel, onSaved, onChanged }: Do
             : "Connected through the Google Workspace admin connection: no password is kept."}
         </DialogDescription>
       </DialogHeader>
-      <SaveErrors error={save.error?.message ?? reconnect.error?.message} failure={mailbox.status === "ERROR" ? mailbox.last_error : null} />
-      <div className="flex flex-wrap gap-2">
-        {oauth && (
-          <Button type="button" variant="outline" size="sm" disabled={reconnect.isPending} onClick={() => reconnect.mutate()}>
-            <LogInIcon data-icon="inline-start" /> {reconnect.isPending ? "Opening Google…" : "Reconnect with Google"}
-          </Button>
-        )}
+      <SaveErrors error={save.error?.message} failure={mailbox.status === "ERROR" ? mailbox.last_error : null} />
+      <GoogleSwitch mailbox={mailbox} onSaved={onSaved} onChanged={onChanged}>
         <Button type="button" variant="ghost" size="sm" onClick={onUsePassword}>
           <KeyRoundIcon data-icon="inline-start" /> Use an App password instead
         </Button>
-      </div>
+      </GoogleSwitch>
       <FieldGroup>
         <NameField value={displayName} onChange={setDisplayName} placeholder="Sarah Malik" />
         {sending.fields}
@@ -781,6 +778,85 @@ function GoogleEdit({ mailbox, onUsePassword, onCancel, onSaved, onChanged }: Do
         </Button>
       </DialogFooter>
     </form>
+  );
+}
+
+/** Sign in to an existing Google mailbox another way: Connect with Google (or reconnect) / the admin connection. */
+function GoogleSwitch({
+  mailbox,
+  onSaved,
+  onChanged,
+  children,
+}: {
+  mailbox: Mailbox;
+  onSaved: () => void;
+  onChanged: () => void;
+  children?: ReactNode;
+}) {
+  const status = useGoogleStatus();
+  const admin = isAdmin(useCurrentUser().role);
+  const connect = useMutation({ mutationFn: () => startGoogleConnect(mailbox.id) });
+  const useAdmin = useMutation({
+    mutationFn: () =>
+      unwrap(
+        api.PATCH("/api/mailboxes/{mailbox_id}", {
+          params: { path: { mailbox_id: mailbox.id } },
+          body: { auth_method: "GOOGLE_ADMIN" },
+        }),
+      ),
+    onSuccess: (m) => afterSave(m, onSaved, onChanged),
+  });
+  const oauth = mailbox.auth_method === "GOOGLE_OAUTH";
+  const notes = [
+    status.data && !status.data.oauth_ready
+      ? `Connect with Google: ${errorMessage(status.data.oauth_problem ?? "google_oauth_not_set_up")}`
+      : null,
+    status.data && !status.data.admin_ready && mailbox.auth_method !== "GOOGLE_ADMIN"
+      ? `Admin connection: ${errorMessage("google_admin_not_set_up")}`
+      : null,
+  ].filter(Boolean);
+  const error = connect.error?.message ?? useAdmin.error?.message;
+  return (
+    <section className="grid gap-2 rounded-lg border p-3" aria-label="Sign-in method">
+      <p className="text-sm font-medium">
+        {mailbox.auth_method === "PASSWORD" ? "Sign in without a password instead" : "Sign-in"}
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={!status.data?.oauth_ready || connect.isPending}
+          onClick={() => connect.mutate()}
+        >
+          <LogInIcon data-icon="inline-start" />{" "}
+          {connect.isPending ? "Opening Google…" : oauth ? "Reconnect with Google" : "Connect with Google"}
+        </Button>
+        {mailbox.auth_method !== "GOOGLE_ADMIN" && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={!status.data?.admin_ready || useAdmin.isPending}
+            onClick={() => useAdmin.mutate()}
+          >
+            <ShieldCheckIcon data-icon="inline-start" /> {useAdmin.isPending ? "Switching and testing…" : "Use the admin connection"}
+          </Button>
+        )}
+        {children}
+      </div>
+      {notes.map((note) => (
+        <p key={note} className="text-xs text-muted-foreground">
+          {note}
+        </p>
+      ))}
+      {notes.length > 0 && admin && (
+        <Link href="/settings/google" className="w-fit text-xs font-medium underline underline-offset-4">
+          Set it up in Settings → Google
+        </Link>
+      )}
+      {error && <p className="text-xs text-destructive">{error}</p>}
+    </section>
   );
 }
 
