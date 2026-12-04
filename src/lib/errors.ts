@@ -55,6 +55,18 @@ const MESSAGES: Record<string, string> = {
   reply_not_found: "That reply no longer exists. The person may have asked to be forgotten.",
   answer_empty: "Write your answer first.",
   quick_reply_not_found: "That quick reply no longer exists.",
+  google_oauth_not_set_up: "Connect with Google isn't set up yet: an admin adds the Google client in Settings → Google.",
+  google_oauth_needs_https:
+    "Connect with Google needs NexaReach on an https web address (Google won't send people back to plain http).",
+  google_oauth_needs_domain:
+    "Connect with Google needs NexaReach on a web address with a name, like https://outreach.fastnexa.com (Google won't send people back to an IP address).",
+  google_admin_not_set_up: "The admin connection isn't set up yet: an admin adds the service account key in Settings → Google.",
+  google_access_denied: "Google access wasn't allowed, so nothing was connected.",
+  google_failed: "Connecting with Google didn't work.",
+  google_wrong_account: "You signed in at Google with a different account than this mailbox.",
+  google_no_refresh_token:
+    "Google didn't give lasting access. Remove NexaReach at myaccount.google.com → Security → third-party apps, then connect again.",
+  google_key_invalid: "That key file can't be used.",
   draft_not_found: "That draft no longer exists. It may have been saved or discarded.",
   draft_key_invalid: "That draft link isn't valid.",
   draft_too_large: "This draft is too long to keep on the server. It's still kept in this browser.",

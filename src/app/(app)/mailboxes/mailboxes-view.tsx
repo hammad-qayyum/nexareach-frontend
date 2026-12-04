@@ -2,7 +2,8 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { MailIcon, MoreHorizontalIcon, PlusIcon } from "lucide-react";
-import { useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/page-header";
 import { SearchBox, useSearch } from "@/components/long-list";
@@ -33,7 +34,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { api, type Mailbox, type MailboxStatus, unwrap } from "@/lib/api/client";
+import { errorMessage } from "@/lib/errors";
 import { formatRelative } from "@/lib/format";
+import { startGoogleConnect } from "@/lib/google";
 import { canEdit, useCurrentUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { MailboxDialog } from "./mailbox-dialog";
@@ -67,6 +70,35 @@ export function MailboxesView() {
   const visible = (mailboxes.data ?? []).filter((m) => showArchived || !m.archived_at);
   const { q, setQ, found: shown } = useSearch(visible, (m) => `${m.display_name} ${m.email} ${m.smtp_host}`);
   const refresh = () => queryClient.invalidateQueries({ queryKey: MAILBOXES_QUERY_KEY });
+
+  // Back from Google ("Connect with Google"): say what happened, then tidy the address.
+  const params = useSearchParams();
+  const router = useRouter();
+  const announced = useRef(false);
+  useEffect(() => {
+    const connected = params.get("google");
+    const failed = params.get("google_error");
+    if (announced.current || (!connected && !failed)) return;
+    announced.current = true;
+    const detail = params.get("detail");
+    if (failed) {
+      const accounts =
+        failed === "google_wrong_account" ? ` It's for ${params.get("expected")}; you signed in as ${params.get("got")}.` : "";
+      toast.error(`${errorMessage(failed)}${accounts}${detail ? ` ${detail}` : ""}`, { duration: 15_000 });
+    } else if (params.get("ok") === "1") {
+      toast.success("Connected with Google. The mailbox is active: set its sender name and daily cap with Edit.");
+    } else {
+      toast.error(`Connected with Google, but the connection test failed: ${detail ?? "unknown reason"}`, {
+        duration: 15_000,
+      });
+    }
+    queryClient.invalidateQueries({ queryKey: MAILBOXES_QUERY_KEY });
+    router.replace("/mailboxes");
+  }, [params, router, queryClient]);
+  const reconnect = useMutation({
+    mutationFn: (m: Mailbox) => startGoogleConnect(m.id),
+    onError: (e) => toast.error(e.message),
+  });
 
   const check = useMutation({
     mutationFn: (m: Mailbox) =>
@@ -119,7 +151,7 @@ export function MailboxesView() {
     <div className="grid gap-6">
       <PageHeader
         title="Mailboxes"
-        description="The fastnexa.com mailboxes campaigns send from. Each sends at most its daily cap, one email at a time."
+        description="The mailboxes campaigns send from (webmail or Google). Each sends at most its daily cap, one email at a time."
         actions={
           editable && (
             <Button onClick={() => setDialog({ mailbox: null })}>
@@ -187,7 +219,13 @@ export function MailboxesView() {
                       </div>
                     </TableCell>
                     <TableCell className="text-muted-foreground">
-                      {m.smtp_host}:{m.smtp_port} · {SECURITY_LABEL[m.smtp_security]}
+                      {m.auth_method === "GOOGLE_OAUTH"
+                        ? `Google · connected${m.oauth_account ? ` as ${m.oauth_account}` : ""}`
+                        : m.auth_method === "GOOGLE_ADMIN"
+                          ? "Google · admin connection"
+                          : `${m.smtp_host}:${m.smtp_port} · ${SECURITY_LABEL[m.smtp_security]}${
+                              m.smtp_host.toLowerCase() === "smtp.gmail.com" ? " · App password" : ""
+                            }`}
                       <span className="block text-xs">
                         {m.imap_host ? `Sent copy: ${m.sent_folder ?? `via ${m.imap_host}`}` : "No Sent copy or reply check"}
                       </span>
@@ -245,6 +283,9 @@ export function MailboxesView() {
                               <>
                                 <DropdownMenuItem onSelect={() => check.mutate(m)}>Test connection</DropdownMenuItem>
                                 <DropdownMenuItem onSelect={() => setDialog({ mailbox: m })}>Edit</DropdownMenuItem>
+                                {m.auth_method === "GOOGLE_OAUTH" && (
+                                  <DropdownMenuItem onSelect={() => reconnect.mutate(m)}>Reconnect with Google</DropdownMenuItem>
+                                )}
                                 {m.status === "ACTIVE" ? (
                                   <DropdownMenuItem onSelect={() => setStatus.mutate({ m, status: "PAUSED" })}>
                                     Pause
