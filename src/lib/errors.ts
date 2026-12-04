@@ -55,12 +55,16 @@ const MESSAGES: Record<string, string> = {
   reply_not_found: "That reply no longer exists. The person may have asked to be forgotten.",
   answer_empty: "Write your answer first.",
   quick_reply_not_found: "That quick reply no longer exists.",
-  google_oauth_not_set_up: "Connect with Google isn't set up yet: an admin adds the Google client in Settings → Google.",
+  google_oauth_not_set_up: "Connect with Google isn't set up yet: add the Google client in Settings → Google.",
   google_oauth_needs_https:
     "Connect with Google needs NexaReach on an https web address (Google won't send people back to plain http).",
   google_oauth_needs_domain:
     "Connect with Google needs NexaReach on a web address with a name, like https://outreach.fastnexa.com (Google won't send people back to an IP address).",
-  google_admin_not_set_up: "The admin connection isn't set up yet: an admin adds the service account key in Settings → Google.",
+  google_oauth_localhost:
+    "APP_BASE_URL in production.env is localhost, so Google would send people back to their own computer. Set it to the https address people open NexaReach at (e.g. https://outreach.fastnexa.com) and restart.",
+  google_mail_not_allowed:
+    "Google didn't give NexaReach access to the mail. Press Connect with Google again and, on Google's screen, tick the box that lets NexaReach read, compose and send email.",
+  google_admin_not_set_up: "The admin connection isn't set up yet: add the service account key in Settings → Google.",
   google_access_denied: "Google access wasn't allowed, so nothing was connected.",
   google_failed: "Connecting with Google didn't work.",
   google_wrong_account: "You signed in at Google with a different account than this mailbox.",

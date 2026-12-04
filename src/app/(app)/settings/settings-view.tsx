@@ -48,7 +48,7 @@ export function SettingsView() {
       <EmailFooter postalAddress={footer.data?.postal_address ?? ""} />
       <WarmupHours />
       {me.role === "ADMIN" && <InviteEmails />}
-      {canEdit(me.role) && <Integrations admin={me.role === "ADMIN"} />}
+      {canEdit(me.role) && <Integrations />}
       <DeliverabilitySettings />
     </div>
   );
@@ -146,8 +146,8 @@ function EmailFooterForm({
 const LINK_ROW =
   "flex items-center justify-between gap-4 rounded-lg border p-3 text-sm transition-colors hover:bg-muted/50";
 
-/** Links to the Deals connection (admins) and the reply score (admins edit; members can use Try it). */
-function Integrations({ admin }: { admin: boolean }) {
+/** Links to Google, the Deals connection and the reply score: admins and members manage them (not viewers). */
+function Integrations() {
   return (
     <Card className="max-w-2xl">
       <CardHeader>
@@ -155,28 +155,24 @@ function Integrations({ admin }: { admin: boolean }) {
         <CardDescription>Connections to the company&apos;s other apps.</CardDescription>
       </CardHeader>
       <CardContent className="grid gap-2">
-        {admin && (
-          <Link href="/settings/google" className={LINK_ROW}>
-            <span className="grid gap-0.5">
-              <span className="font-medium">Google</span>
-              <span className="text-muted-foreground">
-                Connect with Google and the admin connection, for Google Workspace (G Suite) and Gmail mailboxes.
-              </span>
+        <Link href="/settings/google" className={LINK_ROW}>
+          <span className="grid gap-0.5">
+            <span className="font-medium">Google</span>
+            <span className="text-muted-foreground">
+              Connect with Google and the admin connection, for Google Workspace (G Suite) and Gmail mailboxes.
             </span>
-            <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" />
-          </Link>
-        )}
-        {admin && (
-          <Link href="/settings/deals" className={LINK_ROW}>
-            <span className="grid gap-0.5">
-              <span className="font-medium">Deals CRM</span>
-              <span className="text-muted-foreground">
-                The do-not-email list, opt-outs, handovers and results, shared with deals.fastnexa.com.
-              </span>
+          </span>
+          <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" />
+        </Link>
+        <Link href="/settings/deals" className={LINK_ROW}>
+          <span className="grid gap-0.5">
+            <span className="font-medium">Deals CRM</span>
+            <span className="text-muted-foreground">
+              The do-not-email list, opt-outs, handovers and results, shared with deals.fastnexa.com.
             </span>
-            <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" />
-          </Link>
-        )}
+          </span>
+          <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" />
+        </Link>
         <Link href="/settings/scoring" className={LINK_ROW}>
           <span className="grid gap-0.5">
             <span className="font-medium">Reply score</span>

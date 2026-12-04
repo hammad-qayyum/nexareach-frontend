@@ -21,7 +21,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { api, type Schemas, unwrap } from "@/lib/api/client";
-import { canEdit, isAdmin, useCurrentUser } from "@/lib/session";
+import { canEdit, useCurrentUser } from "@/lib/session";
 
 type Rule = Schemas["RuleOut"];
 type RuleIn = Schemas["RuleIn"];
@@ -36,11 +36,12 @@ const SIGNALS: Record<string, string> = {
   machine: "Auto-reply, out of office, bounce or warm-up (set by the existing checks)",
 };
 
-/** Settings → Reply score. Plain word rules only, never AI. Admins edit; members can use Try it. */
+/** Settings → Reply score. Plain word rules only, never AI. Admins and members edit; viewers can use Try it. */
 export function ScoringView() {
   const me = useCurrentUser();
   if (!canEdit(me.role)) return <Forbidden />;
-  const admin = isAdmin(me.role);
+  // Admins and members change the rules and cut-offs; viewers only try it.
+  const admin = canEdit(me.role);
   return (
     <div className="grid gap-6">
       <div className="grid gap-2">

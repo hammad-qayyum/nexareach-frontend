@@ -24,7 +24,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { api, type Mailbox, type SmtpSecurity, unwrap } from "@/lib/api/client";
 import { errorMessage } from "@/lib/errors";
 import { startGoogleConnect, useGoogleStatus } from "@/lib/google";
-import { isAdmin, useCurrentUser } from "@/lib/session";
+import { canEdit, useCurrentUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
 const DEFAULT_PORT: Record<SmtpSecurity, number> = { SSL: 465, STARTTLS: 587, NONE: 1025 };
@@ -188,7 +188,7 @@ function GoogleWays({
   ...done
 }: Done & { way: GoogleWay; setWay: (w: GoogleWay) => void; back: ReactNode }) {
   const status = useGoogleStatus();
-  const admin = isAdmin(useCurrentUser().role);
+  const admin = canEdit(useCurrentUser().role);
   const oauthNote = status.data
     ? status.data.oauth_ready
       ? null
@@ -295,7 +295,7 @@ function SetUpFirst({ note, admin }: { note: string; admin: boolean }) {
             Set it up in Settings → Google
           </Link>
         ) : (
-          <span>Ask an admin to set it up in Settings → Google, or use an App password for now.</span>
+          <span>Ask a member or admin to set it up in Settings → Google, or use an App password for now.</span>
         )}
       </AlertDescription>
     </Alert>
@@ -325,8 +325,9 @@ function ConnectWithGoogle({
             own account. If you aren&apos;t that person, ask them to do this step, or sign in with their details.
           </>,
           <>
-            Google lists what NexaReach may do with the mail (&ldquo;read, compose, send…&rdquo;) and press{" "}
-            <strong>Allow</strong>. NexaReach only sends campaign emails, reads replies and files warm-up emails.
+            Google lists what NexaReach may do with the mail (&ldquo;read, compose, send…&rdquo;): make sure that box is{" "}
+            <strong>ticked</strong>, then press <strong>Continue</strong> / <strong>Allow</strong>. (If Google first says the app
+            isn&apos;t verified, press <strong>Advanced → Continue</strong>.) NexaReach only sends campaign emails, reads replies and files warm-up emails.
           </>,
           <>You come back here: the mailbox is added and tested. Then set its sender name and daily cap with Edit.</>,
           <>
@@ -794,7 +795,7 @@ function GoogleSwitch({
   children?: ReactNode;
 }) {
   const status = useGoogleStatus();
-  const admin = isAdmin(useCurrentUser().role);
+  const admin = canEdit(useCurrentUser().role);
   const connect = useMutation({ mutationFn: () => startGoogleConnect(mailbox.id) });
   const useAdmin = useMutation({
     mutationFn: () =>
