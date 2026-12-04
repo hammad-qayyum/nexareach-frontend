@@ -19,7 +19,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { api, type Schemas, unwrap } from "@/lib/api/client";
 import { ALERT_COUNT_KEY } from "@/lib/deliverability";
 import { formatDate, formatDateTime, formatRelative } from "@/lib/format";
-import { isAdmin, useCurrentUser } from "@/lib/session";
+import { canEdit, useCurrentUser } from "@/lib/session";
 
 const SETTINGS_KEY = ["settings", "deals"] as const;
 const STATUS_KEY = ["deals", "status"] as const;
@@ -33,10 +33,10 @@ const HANDOVER_STATUS: Record<string, string> = {
   failed: "failed",
 };
 
-/** Settings → Deals (admins only): the connection to the Deals CRM and the do-not-email list. */
+/** Settings → Deals (admins and members; not viewers): the connection to the Deals CRM and the do-not-email list. */
 export function DealsView() {
   const me = useCurrentUser();
-  if (!isAdmin(me.role)) return <Forbidden />;
+  if (!canEdit(me.role)) return <Forbidden />;
   return <DealsSettings />;
 }
 

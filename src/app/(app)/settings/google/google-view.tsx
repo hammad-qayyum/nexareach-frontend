@@ -20,15 +20,15 @@ import { api, type Schemas, unwrap } from "@/lib/api/client";
 import { errorMessage } from "@/lib/errors";
 import { formatDateTime } from "@/lib/format";
 import { GOOGLE_STATUS_KEY } from "@/lib/google";
-import { isAdmin, useCurrentUser } from "@/lib/session";
+import { canEdit, useCurrentUser } from "@/lib/session";
 
 type Settings = Schemas["GoogleSettingsOut"];
 const SETTINGS_KEY = ["google", "settings"] as const;
 
-/** Settings → Google (admins only): set up the two password-free ways to add Google mailboxes. */
+/** Settings → Google (admins and members; not viewers): set up the two password-free ways to add Google mailboxes. */
 export function GoogleView() {
   const me = useCurrentUser();
-  if (!isAdmin(me.role)) return <Forbidden />;
+  if (!canEdit(me.role)) return <Forbidden />;
   return <GoogleSettings />;
 }
 
@@ -111,7 +111,10 @@ function OAuthCard({ settings: s }: { settings: Settings }) {
   const [clientId, setClientId] = useState(s.client_id);
   const [secret, setSecret] = useState("");
   const save = useSave();
-  const needsAddress = s.oauth_problem === "google_oauth_needs_https" || s.oauth_problem === "google_oauth_needs_domain";
+  const needsAddress =
+    s.oauth_problem === "google_oauth_needs_https" ||
+    s.oauth_problem === "google_oauth_needs_domain" ||
+    s.oauth_problem === "google_oauth_localhost";
   return (
     <Card className="max-w-3xl">
       <CardHeader>
