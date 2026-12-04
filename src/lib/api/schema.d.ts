@@ -1986,6 +1986,101 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/google/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Google Status */
+        get: operations["google_status_api_google_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/google/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Google Settings */
+        get: operations["get_google_settings_api_google_settings_get"];
+        /** Update Google Settings */
+        put: operations["update_google_settings_api_google_settings_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/google/settings/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test Admin Connection
+         * @description Ask Google for a token as this mailbox: proves the admin allowed NexaReach for it.
+         */
+        post: operations["test_admin_connection_api_google_settings_test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/google/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Connect
+         * @description Where to send the person to sign in at Google (then Google sends them back to /callback).
+         */
+        post: operations["connect_api_google_connect_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/google/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Callback
+         * @description Google sends the person back here after they allowed (or refused) access.
+         */
+        get: operations["callback_api_google_callback_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2036,6 +2131,14 @@ export interface components {
             /** Pending Duplicate */
             pending_duplicate: boolean;
             lead: components["schemas"]["LeadOut"] | null;
+        };
+        /** AdminTestIn */
+        AdminTestIn: {
+            /**
+             * Email
+             * Format: email
+             */
+            email: string;
         };
         /** AlertCount */
         AlertCount: {
@@ -2130,6 +2233,12 @@ export interface components {
             /** Excluded */
             excluded: boolean;
         };
+        /**
+         * AuthMethod
+         * @description How NexaReach signs in to the mailbox's SMTP and IMAP.
+         * @enum {string}
+         */
+        AuthMethod: "PASSWORD" | "GOOGLE_OAUTH" | "GOOGLE_ADMIN";
         /**
          * BodyFormat
          * @enum {string}
@@ -2354,6 +2463,16 @@ export interface components {
              * Format: date-time
              */
             free_at: string;
+        };
+        /** ConnectIn */
+        ConnectIn: {
+            /** Mailbox Id */
+            mailbox_id?: number | null;
+        };
+        /** ConnectOut */
+        ConnectOut: {
+            /** Url */
+            url: string;
         };
         /** Counts */
         Counts: {
@@ -3040,6 +3159,57 @@ export interface components {
              */
             replies: number;
         };
+        /** GoogleSettingsIn */
+        GoogleSettingsIn: {
+            /** Client Id */
+            client_id?: string | null;
+            /** Client Secret */
+            client_secret?: string | null;
+            /** Service Account Json */
+            service_account_json?: string | null;
+            /**
+             * Remove Service Account
+             * @default false
+             */
+            remove_service_account: boolean;
+        };
+        /** GoogleSettingsOut */
+        GoogleSettingsOut: {
+            /** Oauth Ready */
+            oauth_ready: boolean;
+            /** Oauth Problem */
+            oauth_problem: string | null;
+            /** Admin Ready */
+            admin_ready: boolean;
+            /** Client Id */
+            client_id: string;
+            /** Client Secret Set */
+            client_secret_set: boolean;
+            /** Client Secret Set At */
+            client_secret_set_at: string | null;
+            /** Redirect Uri */
+            redirect_uri: string;
+            /** Service Account Email */
+            service_account_email: string | null;
+            /** Service Account Client Id */
+            service_account_client_id: string | null;
+            /** Service Account Set At */
+            service_account_set_at: string | null;
+            /** Scope */
+            scope: string;
+        };
+        /**
+         * GoogleStatusOut
+         * @description What anyone adding a mailbox needs to know: which Google ways are ready.
+         */
+        GoogleStatusOut: {
+            /** Oauth Ready */
+            oauth_ready: boolean;
+            /** Oauth Problem */
+            oauth_problem: string | null;
+            /** Admin Ready */
+            admin_ready: boolean;
+        };
         /** GroupOut */
         GroupOut: {
             /** Id */
@@ -3523,15 +3693,21 @@ export interface components {
             email: string;
             /** Display Name */
             display_name: string;
+            /**
+             * Auth Method
+             * @default PASSWORD
+             * @enum {string}
+             */
+            auth_method: "PASSWORD" | "GOOGLE_ADMIN";
             /** Smtp Host */
-            smtp_host: string;
+            smtp_host?: string | null;
             /** Smtp Port */
-            smtp_port: number;
-            smtp_security: components["schemas"]["SmtpSecurity"];
+            smtp_port?: number | null;
+            smtp_security?: components["schemas"]["SmtpSecurity"] | null;
             /** Smtp Username */
-            smtp_username: string;
+            smtp_username?: string | null;
             /** Smtp Password */
-            smtp_password: string;
+            smtp_password?: string | null;
             /** Imap Host */
             imap_host?: string | null;
             /**
@@ -3575,6 +3751,9 @@ export interface components {
             smtp_security: components["schemas"]["SmtpSecurity"];
             /** Smtp Username */
             smtp_username: string;
+            auth_method: components["schemas"]["AuthMethod"];
+            /** Oauth Account */
+            oauth_account?: string | null;
             /** Imap Host */
             imap_host: string | null;
             /** Imap Port */
@@ -8484,6 +8663,178 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    google_status_api_google_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GoogleStatusOut"];
+                };
+            };
+        };
+    };
+    get_google_settings_api_google_settings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GoogleSettingsOut"];
+                };
+            };
+        };
+    };
+    update_google_settings_api_google_settings_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GoogleSettingsIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GoogleSettingsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    test_admin_connection_api_google_settings_test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminTestIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    connect_api_google_connect_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConnectIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    callback_api_google_callback_get: {
+        parameters: {
+            query?: {
+                code?: string | null;
+                state?: string | null;
+                error?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
             };
             /** @description Validation Error */
             422: {

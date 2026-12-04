@@ -156,6 +156,17 @@ function Integrations({ admin }: { admin: boolean }) {
       </CardHeader>
       <CardContent className="grid gap-2">
         {admin && (
+          <Link href="/settings/google" className={LINK_ROW}>
+            <span className="grid gap-0.5">
+              <span className="font-medium">Google</span>
+              <span className="text-muted-foreground">
+                Connect with Google and the admin connection, for Google Workspace (G Suite) and Gmail mailboxes.
+              </span>
+            </span>
+            <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" />
+          </Link>
+        )}
+        {admin && (
           <Link href="/settings/deals" className={LINK_ROW}>
             <span className="grid gap-0.5">
               <span className="font-medium">Deals CRM</span>
