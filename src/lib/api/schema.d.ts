@@ -3760,6 +3760,10 @@ export interface components {
             imap_port: number;
             /** Sent Folder */
             sent_folder: string | null;
+            /** Sent Copy Error */
+            sent_copy_error?: string | null;
+            /** Sent Copy Error At */
+            sent_copy_error_at?: string | null;
             /** Inbox Checked At */
             inbox_checked_at: string | null;
             /** Inbox Error */
@@ -4242,6 +4246,8 @@ export interface components {
             html_sent: string | null;
             /** Sent Copy Saved */
             sent_copy_saved: boolean | null;
+            /** Sent Copy Error */
+            sent_copy_error?: string | null;
             /** Follow Ups Sent */
             follow_ups_sent: number;
             /** Next Follow Up At */
