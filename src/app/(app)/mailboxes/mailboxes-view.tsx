@@ -289,8 +289,10 @@ export function MailboxesView() {
                               <>
                                 <DropdownMenuItem onSelect={() => check.mutate(m)}>Test connection</DropdownMenuItem>
                                 <DropdownMenuItem onSelect={() => setDialog({ mailbox: m })}>Edit</DropdownMenuItem>
-                                {m.auth_method === "GOOGLE_OAUTH" && (
-                                  <DropdownMenuItem onSelect={() => reconnect.mutate(m)}>Reconnect with Google</DropdownMenuItem>
+                                {(m.auth_method === "GOOGLE_OAUTH" || m.smtp_host.toLowerCase() === "smtp.gmail.com") && (
+                                  <DropdownMenuItem onSelect={() => reconnect.mutate(m)}>
+                                    {m.auth_method === "GOOGLE_OAUTH" ? "Reconnect with Google" : "Connect with Google"}
+                                  </DropdownMenuItem>
                                 )}
                                 {m.status === "ACTIVE" ? (
                                   <DropdownMenuItem onSelect={() => setStatus.mutate({ m, status: "PAUSED" })}>
