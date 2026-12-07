@@ -1,7 +1,16 @@
 "use client";
 
 import { useMutation } from "@tanstack/react-query";
-import { ArrowLeftIcon, CheckIcon, ChevronRightIcon, KeyRoundIcon, LogInIcon, MailIcon, ShieldCheckIcon } from "lucide-react";
+import {
+  ArrowLeftIcon,
+  CheckIcon,
+  ChevronRightIcon,
+  ExternalLinkIcon,
+  KeyRoundIcon,
+  LogInIcon,
+  MailIcon,
+  ShieldCheckIcon,
+} from "lucide-react";
 import Link from "next/link";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
@@ -71,7 +80,8 @@ type Done = { onCancel: () => void; onSaved: () => void; onChanged: () => void }
 
 function AddMailbox(done: Done) {
   const [kind, setKind] = useState<Kind | null>(null);
-  const [way, setWay] = useState<GoogleWay>("oauth");
+  // Not chosen yet: the screen opens on the first way that's ready (see GoogleWays).
+  const [way, setWay] = useState<GoogleWay | null>(null);
 
   if (kind === null) {
     return (
@@ -186,8 +196,12 @@ function GoogleWays({
   setWay,
   back,
   ...done
-}: Done & { way: GoogleWay; setWay: (w: GoogleWay) => void; back: ReactNode }) {
+}: Done & { way: GoogleWay | null; setWay: (w: GoogleWay) => void; back: ReactNode }) {
   const status = useGoogleStatus();
+  // Until someone picks, show the easiest way that works now: Connect with Google, else the admin connection
+  // (just the address), else an App password.
+  const ready: GoogleWay = status.data?.oauth_ready ? "oauth" : status.data?.admin_ready ? "admin" : "app_password";
+  const shown: GoogleWay = way ?? (status.data ? ready : "oauth");
   const admin = canEdit(useCurrentUser().role);
   const oauthNote = status.data
     ? status.data.oauth_ready
@@ -205,7 +219,7 @@ function GoogleWays({
       </DialogHeader>
       <div className="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="How to connect">
         <Way
-          selected={way === "oauth"}
+          selected={shown === "oauth"}
           onSelect={() => setWay("oauth")}
           icon={<LogInIcon />}
           title="Connect with Google"
@@ -215,7 +229,7 @@ function GoogleWays({
           Sign in at Google and press Allow. No password is kept.
         </Way>
         <Way
-          selected={way === "admin"}
+          selected={shown === "admin"}
           onSelect={() => setWay("admin")}
           icon={<ShieldCheckIcon />}
           title="Admin connection"
@@ -224,7 +238,7 @@ function GoogleWays({
           Just type the address. For mailboxes in your company&apos;s Google Workspace.
         </Way>
         <Way
-          selected={way === "app_password"}
+          selected={shown === "app_password"}
           onSelect={() => setWay("app_password")}
           icon={<KeyRoundIcon />}
           title="App password"
@@ -233,11 +247,17 @@ function GoogleWays({
         </Way>
       </div>
 
-      {way === "oauth" && (
-        <ConnectWithGoogle note={oauthNote} loading={!status.data} admin={admin} onCancel={done.onCancel} />
+      {shown === "oauth" && (
+        <ConnectWithGoogle
+          note={oauthNote}
+          loading={!status.data}
+          admin={admin}
+          onCancel={done.onCancel}
+          onUseAdmin={status.data?.admin_ready ? () => setWay("admin") : undefined}
+        />
       )}
-      {way === "admin" && <AdminConnection note={adminNote} loading={!status.data} admin={admin} {...done} />}
-      {way === "app_password" && <PasswordForm preset="app_password" {...done} />}
+      {shown === "admin" && <AdminConnection note={adminNote} loading={!status.data} admin={admin} {...done} />}
+      {shown === "app_password" && <PasswordForm preset="app_password" {...done} />}
     </div>
   );
 }
@@ -307,11 +327,14 @@ function ConnectWithGoogle({
   loading,
   admin,
   onCancel,
+  onUseAdmin,
 }: {
   note: string | null;
   loading: boolean;
   admin: boolean;
   onCancel: () => void;
+  /** Set when the admin connection is ready: the way that needs nothing more. */
+  onUseAdmin?: () => void;
 }) {
   const go = useMutation({ mutationFn: () => startGoogleConnect() });
   return (
@@ -336,6 +359,18 @@ function ConnectWithGoogle({
           </>,
         ]}
       />
+      {note && onUseAdmin && (
+        <Alert>
+          <AlertDescription className="grid gap-2">
+            <span>
+              The <strong>Admin connection</strong> is ready and needs no Google sign-in: just type the mailbox&apos;s address.
+            </span>
+            <Button type="button" size="sm" className="w-fit" onClick={onUseAdmin}>
+              <ShieldCheckIcon data-icon="inline-start" /> Use the Admin connection
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
       {note && <SetUpFirst note={note} admin={admin} />}
       {go.error && (
         <Alert variant="destructive">
@@ -689,33 +724,77 @@ function WebmailSteps() {
   );
 }
 
+/** A link that opens in a new tab, so the Add mailbox form stays open here. */
+function Ext({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+      className="inline-flex items-center gap-0.5 font-medium text-foreground underline underline-offset-4"
+    >
+      {children}
+      <ExternalLinkIcon className="size-3" aria-hidden />
+    </a>
+  );
+}
+
 function AppPasswordSteps() {
   return (
-    <Steps
-      title="Make an App password (about 3 minutes)"
-      items={[
-        <>
-          Sign in as the mailbox you&apos;re adding and open <strong>myaccount.google.com → Security</strong>.
-        </>,
-        <>
-          Turn on <strong>2-Step Verification</strong> if it&apos;s off (App passwords only appear once it&apos;s on).
-        </>,
-        <>
-          Search for <strong>App passwords</strong> at the top of the page, name it <Code>NexaReach</Code> and press{" "}
-          <strong>Create</strong>. Copy the 16 letters into the App password box below.
-        </>,
-        <>
-          In that Gmail: <strong>Settings (⚙) → See all settings → Forwarding and POP/IMAP → Enable IMAP → Save</strong>, so
-          NexaReach can read replies.
-        </>,
-        <>
-          No &ldquo;App passwords&rdquo; or IMAP greyed out? The Google Workspace admin allows them at admin.google.com
-          (Security → Authentication → 2-Step Verification; Apps → Google Workspace → Gmail → End User Access → POP and IMAP
-          access).
-        </>,
-        <>Changing the Google password cancels App passwords: make a new one and paste it here with Edit.</>,
-      ]}
-    />
+    <section className="grid gap-3 rounded-lg border bg-muted/30 p-4" aria-label="Make an App password">
+      <h3 className="text-sm font-medium">Make an App password (about 3 minutes)</h3>
+      <p className="text-sm text-muted-foreground">
+        Do this in your browser <strong className="text-foreground">signed in as the mailbox you&apos;re adding</strong> (e.g.
+        sarah@fastnexa.us): check the account picture at the top right of Google&apos;s pages. The links open in a new tab.
+      </p>
+      <ol className="grid list-decimal gap-2 pl-5 text-sm text-muted-foreground marker:text-foreground">
+        <li>
+          <strong className="text-foreground">Turn on 2-Step Verification:</strong>{" "}
+          <Ext href="https://myaccount.google.com/signinoptions/twosv">open 2-Step Verification</Ext>, press{" "}
+          <strong>Get started</strong>, add a phone number for the codes (yours is fine for a shared mailbox) and finish until
+          it says &ldquo;2-Step Verification is on&rdquo;. App passwords only appear after this.
+        </li>
+        <li>
+          <strong className="text-foreground">Make the App password:</strong>{" "}
+          <Ext href="https://myaccount.google.com/apppasswords">open App passwords</Ext>, type the name <Code>NexaReach</Code>{" "}
+          and press <strong>Create</strong>.
+        </li>
+        <li>
+          <strong className="text-foreground">Copy it:</strong> Google shows 16 letters in a yellow box (e.g.{" "}
+          <Code>abcd efgh ijkl mnop</Code>), <strong>only once</strong>. Paste them into the App password box below.
+        </li>
+        <li>
+          <strong className="text-foreground">Turn on IMAP</strong> so NexaReach can read replies:{" "}
+          <Ext href="https://mail.google.com/mail/u/0/#settings/fwdandpop">open Gmail&apos;s Forwarding and POP/IMAP settings</Ext>
+          , choose <strong>Enable IMAP</strong> and press <strong>Save Changes</strong> at the bottom.
+        </li>
+        <li>
+          Press <strong>Add and test</strong> below. &ldquo;Connected… Sent copies go to…&rdquo; means it works.
+        </li>
+      </ol>
+      <div className="grid gap-1.5 border-t pt-3 text-xs text-muted-foreground">
+        <p>
+          <strong className="text-foreground">Not a passkey:</strong> &ldquo;Create a passkey&rdquo; on Google&apos;s Security page
+          is for people signing in with a fingerprint or face, and NexaReach can&apos;t use it. If you made one by mistake, remove
+          it (✕) so others using that computer can&apos;t open the mailbox.
+        </p>
+        <p>
+          <strong className="text-foreground">&ldquo;The setting you are looking for is not available&rdquo;</strong> on the App
+          passwords page: 2-Step Verification isn&apos;t fully on yet, or the Google Workspace admin blocks it (they allow it at{" "}
+          <Ext href="https://admin.google.com/ac/security/2sv">admin.google.com → Security → 2-Step Verification</Ext>). Or use the{" "}
+          <strong>Admin connection</strong> instead, which needs no App password.
+        </p>
+        <p>
+          <strong className="text-foreground">IMAP greyed out:</strong> the admin allows it at admin.google.com → Apps → Google
+          Workspace → Gmail → End User Access → POP and IMAP access.
+        </p>
+        <p>
+          <strong className="text-foreground">Wrong mailbox opened?</strong> Gmail&apos;s link opens the first account signed in
+          to this browser; switch accounts with the picture at the top right.
+        </p>
+        <p>Changing the Google password cancels App passwords: make a new one and paste it here with Edit.</p>
+      </div>
+    </section>
   );
 }
 
