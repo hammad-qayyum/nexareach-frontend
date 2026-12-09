@@ -807,6 +807,26 @@ export interface paths {
         patch: operations["update_campaign_api_campaigns__campaign_id__patch"];
         trace?: never;
     };
+    "/api/campaigns/{campaign_id}/recent-contacts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Recent Contacts
+         * @description Before starting: who in this campaign was emailed by another campaign in the last 30 days.
+         */
+        get: operations["recent_contacts_api_campaigns__campaign_id__recent_contacts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/campaigns/{campaign_id}/start": {
         parameters: {
             query?: never;
@@ -4193,6 +4213,33 @@ export interface components {
              */
             read: boolean;
         };
+        /** RecentContactOut */
+        RecentContactOut: {
+            /** Lead Id */
+            lead_id: number;
+            /** Email */
+            email: string;
+            /** Name */
+            name: string;
+            /**
+             * Last Emailed At
+             * Format: date-time
+             */
+            last_emailed_at: string;
+            /** Days Ago */
+            days_ago: number;
+            /** Campaign Name */
+            campaign_name: string;
+        };
+        /** RecentContactsOut */
+        RecentContactsOut: {
+            /** Days */
+            days: number;
+            /** Total */
+            total: number;
+            /** Items */
+            items: components["schemas"]["RecentContactOut"][];
+        };
         /** RecheckOut */
         RecheckOut: {
             /** Checked */
@@ -4571,6 +4618,16 @@ export interface components {
          * @enum {string}
          */
         SmtpSecurity: "SSL" | "STARTTLS" | "NONE";
+        /** StartIn */
+        StartIn: {
+            /** Email Again */
+            email_again?: number[];
+            /**
+             * Email Again All
+             * @default false
+             */
+            email_again_all: boolean;
+        };
         /** SummaryOut */
         SummaryOut: {
             /** Days */
@@ -6459,7 +6516,7 @@ export interface operations {
             };
         };
     };
-    start_campaign_api_campaigns__campaign_id__start_post: {
+    recent_contacts_api_campaigns__campaign_id__recent_contacts_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -6469,6 +6526,41 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecentContactsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_campaign_api_campaigns__campaign_id__start_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["StartIn"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

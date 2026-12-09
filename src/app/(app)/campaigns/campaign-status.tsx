@@ -23,7 +23,7 @@ const RECIPIENT: Record<RecipientStatus, { label: string; tone: Tone }> = {
 
 export const SKIP_REASONS: Record<string, string> = {
   do_not_contact: "On the do-not-contact list",
-  contacted_recently: "Emailed in the last 30 days",
+  contacted_recently: "Emailed in the last 30 days (not chosen to email again)",
   forgotten: "Asked to be forgotten",
 };
 

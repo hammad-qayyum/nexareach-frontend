@@ -70,7 +70,7 @@ export function Audience({ campaign, editable }: { campaign: Campaign; editable:
         {campaign.excluded_count > 0
           ? `${campaign.excluded_count} left out, so up to ${(total - campaign.excluded_count).toLocaleString()} will be emailed.`
           : "Everyone will be emailed unless you leave some out."}{" "}
-        People on the do-not-contact list or emailed in the last 30 days are skipped automatically when you start.
+        People on the do-not-contact list are skipped. Anyone emailed in the last 30 days is listed when you start, and you choose who gets emailed again.
       </p>
       <div className="flex flex-wrap items-center gap-3">
         <div className="relative w-full max-w-xs">
