@@ -827,6 +827,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/campaigns/{campaign_id}/follow-ups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Follow Up Status
+         * @description Where the follow-ups stand: each step's numbers, who is due when, and why some stopped.
+         */
+        get: operations["follow_up_status_api_campaigns__campaign_id__follow_ups_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/campaigns/{campaign_id}/start": {
         parameters: {
             query?: never;
@@ -3116,6 +3136,18 @@ export interface components {
             /** Deals Blocked */
             deals_blocked?: number | null;
         };
+        /** FollowUpDayOut */
+        FollowUpDayOut: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Step */
+            step: number;
+            /** Count */
+            count: number;
+        };
         /** FollowUpOut */
         FollowUpOut: {
             /** Step */
@@ -3133,6 +3165,33 @@ export interface components {
             error: string | null;
             /** Delivery Status */
             delivery_status?: string | null;
+        };
+        /** FollowUpProgressOut */
+        FollowUpProgressOut: {
+            /** Enabled */
+            enabled: boolean;
+            /** Timezone */
+            timezone: string;
+            /** Steps */
+            steps: components["schemas"]["FollowUpStepProgressOut"][];
+            /** Current Step */
+            current_step: number | null;
+            /** Next At */
+            next_at: string | null;
+            /** People In Progress */
+            people_in_progress: number;
+            /** Emails Left */
+            emails_left: number;
+            /** Waiting For First Email */
+            waiting_for_first_email: number;
+            /** Finished */
+            finished: number;
+            /** Stopped */
+            stopped: {
+                [key: string]: number;
+            };
+            /** By Day */
+            by_day: components["schemas"]["FollowUpDayOut"][];
         };
         /**
          * FollowUpStatus
@@ -3155,6 +3214,37 @@ export interface components {
             delay_days: number;
             /** Body */
             body: string;
+        };
+        /** FollowUpStepProgressOut */
+        FollowUpStepProgressOut: {
+            /** Step */
+            step: number;
+            /** Delay Days */
+            delay_days: number | null;
+            /** Sent */
+            sent: number;
+            /** Failed */
+            failed: number;
+            /** Sending */
+            sending: number;
+            /** Retrying */
+            retrying: number;
+            /** Due Now */
+            due_now: number;
+            /** Scheduled */
+            scheduled: number;
+            /** First Due At */
+            first_due_at: string | null;
+            /** Last Due At */
+            last_due_at: string | null;
+            /** Sends From */
+            sends_from: string | null;
+            /** First Sent At */
+            first_sent_at: string | null;
+            /** Last Sent At */
+            last_sent_at: string | null;
+            /** Coming Later */
+            coming_later: number;
         };
         /** FooterSettings */
         FooterSettings: {
@@ -6534,6 +6624,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RecentContactsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    follow_up_status_api_campaigns__campaign_id__follow_ups_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FollowUpProgressOut"];
                 };
             };
             /** @description Validation Error */
