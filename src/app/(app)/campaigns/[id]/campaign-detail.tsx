@@ -752,7 +752,7 @@ function Summary({ campaign: c }: { campaign: Campaign }) {
         <CardContent className="grid gap-2 text-sm">
           <p className="font-medium">{c.subject}</p>
           {c.body_format === "HTML" ? (
-            <div className="email-html text-muted-foreground" dangerouslySetInnerHTML={{ __html: c.body }} />
+            <EmailHtml html={c.body} />
           ) : (
             <pre className="font-sans whitespace-pre-wrap text-muted-foreground">{c.body}</pre>
           )}

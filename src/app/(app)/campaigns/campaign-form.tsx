@@ -272,8 +272,13 @@ function CampaignFormBody({
       ),
   });
 
-  function insertVariable(name: string) {
+  // `into`: a follow-up's own field buttons. If the cursor isn't in that follow-up, the field goes at its end.
+  const availableFields = fields.data?.available_fields ?? DEFAULT_FIELDS;
+
+  function insertVariable(name: string, into?: number) {
     const token = `{{${name}}}`;
+    const atEnd = into !== undefined && lastFocused.current !== into;
+    if (into !== undefined) lastFocused.current = into;
     const focus = lastFocused.current;
     if (focus === "body" && v.body_format === "HTML" && editorRef.current) {
       editorRef.current.chain().focus().insertContent(token).run();
@@ -282,8 +287,8 @@ function CampaignFormBody({
     const target =
       typeof focus === "number" ? followUpRefs.current[focus] : focus === "subject" ? subjectRef.current : bodyRef.current;
     if (!target) return;
-    const start = target.selectionStart ?? target.value.length;
-    const end = target.selectionEnd ?? start;
+    const start = atEnd ? target.value.length : (target.selectionStart ?? target.value.length);
+    const end = atEnd ? start : (target.selectionEnd ?? start);
     const next = target.value.slice(0, start) + token + target.value.slice(end);
     if (typeof focus === "number") setFollowUp(focus, { body: next });
     else set(focus, next);
@@ -526,21 +531,7 @@ function CampaignFormBody({
         </CardHeader>
         <CardContent>
           <FieldGroup>
-            <div className="flex flex-wrap gap-1.5" aria-label="Insert a field">
-              {(fields.data?.available_fields ?? ["email", "first_name", "last_name", "company", "country", "sender_name"]).map((f) => (
-                <Button
-                  key={f}
-                  type="button"
-                  variant="outline"
-                  size="xs"
-                  className="font-mono"
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => insertVariable(f)}
-                >
-                  {f}
-                </Button>
-              ))}
-            </div>
+            <FieldButtons fields={availableFields} onInsert={(f) => insertVariable(f)} />
             <Field>
               <FieldLabel htmlFor="c-subject">Subject</FieldLabel>
               <Input
@@ -621,7 +612,7 @@ function CampaignFormBody({
                 <span className="font-medium">Send follow-ups to people who don&apos;t reply</span>
                 <span className="text-xs text-muted-foreground">
                   {v.follow_ups_enabled
-                    ? "Plain text only; the fields above work here too."
+                    ? "Plain text only. Click a field above a follow-up to insert it."
                     : v.follow_ups.length
                       ? `Off: only the first email is sent. Your ${v.follow_ups.length === 1 ? "follow-up is" : `${v.follow_ups.length} follow-ups are`} kept; tick to use ${v.follow_ups.length === 1 ? "it" : "them"} again.`
                       : "Off: only the first email is sent."}
@@ -656,6 +647,11 @@ function CampaignFormBody({
                     <Trash2Icon data-icon="inline-start" /> Remove
                   </Button>
                 </div>
+                <FieldButtons
+                  fields={availableFields}
+                  onInsert={(name) => insertVariable(name, i)}
+                  label={`Insert a field into follow-up ${i + 1}`}
+                />
                 <Textarea
                   ref={(el) => {
                     followUpRefs.current[i] = el;
@@ -924,6 +920,37 @@ function TimeChoice({
         <span className="text-xs text-muted-foreground">{detail}</span>
       </span>
     </label>
+  );
+}
+
+const DEFAULT_FIELDS = ["email", "first_name", "last_name", "company", "country", "sender_name"];
+
+/** One button per field; a click inserts {{field}} (the text box keeps its cursor: no focus change). */
+function FieldButtons({
+  fields,
+  onInsert,
+  label = "Insert a field",
+}: {
+  fields: string[];
+  onInsert: (name: string) => void;
+  label?: string;
+}) {
+  return (
+    <div className="flex flex-wrap gap-1.5" aria-label={label}>
+      {fields.map((f) => (
+        <Button
+          key={f}
+          type="button"
+          variant="outline"
+          size="xs"
+          className="font-mono"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => onInsert(f)}
+        >
+          {f}
+        </Button>
+      ))}
+    </div>
   );
 }
 

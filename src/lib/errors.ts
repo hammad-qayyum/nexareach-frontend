@@ -21,6 +21,8 @@ const MESSAGES: Record<string, string> = {
   cannot_reset_own_2fa: "You can't reset your own 2-step sign-in.",
   user_not_found: "That user no longer exists.",
   mailbox_exists: "That mailbox has already been added.",
+  password_needed_for_new_server:
+    "To change the server address, port or username, type the password again. (A saved password is only ever sent to the server it was given for.)",
   mailbox_not_found: "That mailbox no longer exists.",
   mailbox_in_use: "This mailbox has been used in a campaign, so it can't be deleted. Archive it instead.",
   mailbox_has_sent: "This mailbox has sent emails, so its history must be kept. Archive it instead of deleting.",
@@ -65,6 +67,12 @@ const MESSAGES: Record<string, string> = {
   google_mail_not_allowed:
     "Google didn't give NexaReach access to the mail. Press Connect with Google again and, on Google's screen, tick the box that lets NexaReach read, compose and send email.",
   google_admin_not_set_up: "The admin connection isn't set up yet: add the service account key in Settings → Google.",
+  google_admin_admins_only:
+    "Only an admin can add a mailbox through the admin connection, because it can sign in as any address in the company's Google Workspace. Ask an admin, or use Connect with Google or an App password.",
+  deals_url_admins_only:
+    "Only an admin can change the Deals address: it decides who must never be emailed and where lead details are sent.",
+  mail_server_internal:
+    "That server address points inside NexaReach's own network, which isn't allowed. Use the mail server's public address (e.g. mail.yourdomain.com).",
   google_access_denied: "Google access wasn't allowed, so nothing was connected.",
   google_failed: "Connecting with Google didn't work.",
   google_wrong_account: "You signed in at Google with a different account than this mailbox.",
@@ -99,6 +107,8 @@ const MESSAGES: Record<string, string> = {
     "Add the postal address in Settings → Business details first: every email carries it while the opt-out line and footer are on.",
   deals_check_failed: "Couldn't check the Deals do-not-email list. Try again in a few minutes.",
   deals_secret_required: "Enter the Deals shared secret before switching the do-not-email list on.",
+  deals_secret_needed_for_new_url:
+    "To change the Deals address, enter the shared secret again. (The saved secret is only ever used with the address it was given for.)",
   deals_url_invalid: "Enter the Deals address as https://… with nothing after the domain.",
   invalid_transition: "The campaign can't do that from its current state.",
   invalid_gap: "The longest gap must be at least the shortest gap.",
