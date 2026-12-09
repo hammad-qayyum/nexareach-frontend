@@ -67,6 +67,7 @@ import {
   skipReason,
 } from "../campaign-status";
 import { doneShare } from "../campaigns-view";
+import { FollowUpStatus } from "./follow-up-status";
 
 const PAGE_SIZE = 50;
 const ALL = "__all__";
@@ -188,6 +189,10 @@ export function CampaignDetail() {
       </div>
 
       {started && <ProgressCard campaign={c} />}
+
+      {started && ((c.follow_ups_enabled && c.follow_ups.length > 0) || c.counts.follow_ups_sent > 0) && (
+        <FollowUpStatus campaign={c} />
+      )}
 
       <Tabs defaultValue={started ? "recipients" : "setup"} key={started ? "started" : "draft"}>
         <TabsList>
