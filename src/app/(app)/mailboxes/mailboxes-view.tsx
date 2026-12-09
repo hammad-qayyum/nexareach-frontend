@@ -51,6 +51,28 @@ export const MAILBOX_STATUS: Record<MailboxStatus, { label: string; tone: Tone }
 
 const SECURITY_LABEL = { SSL: "SSL", STARTTLS: "STARTTLS", NONE: "No encryption" } as const;
 
+const GOOGLE_RESULT_COOKIE = "nexareach_google_result";
+
+/** What the server said after "Connect with Google" (set by /api/google/callback), read once. */
+function takeGoogleResult(): Partial<Record<"detail" | "expected" | "got", string>> {
+  const prefix = `${GOOGLE_RESULT_COOKIE}=`;
+  const raw = document.cookie.split("; ").find((c) => c.startsWith(prefix));
+  if (!raw) return {};
+  document.cookie = `${GOOGLE_RESULT_COOKIE}=; Max-Age=0; path=/`;
+  try {
+    const value: unknown = JSON.parse(decodeURIComponent(raw.slice(prefix.length)));
+    if (!value || typeof value !== "object") return {};
+    const out: Partial<Record<"detail" | "expected" | "got", string>> = {};
+    for (const key of ["detail", "expected", "got"] as const) {
+      const v = (value as Record<string, unknown>)[key];
+      if (typeof v === "string") out[key] = v.slice(0, 500);
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
 export function MailboxesView() {
   const me = useCurrentUser();
   const editable = canEdit(me.role);
@@ -80,11 +102,17 @@ export function MailboxesView() {
     const failed = params.get("google_error");
     if (announced.current || (!connected && !failed)) return;
     announced.current = true;
-    const detail = params.get("detail");
+    // The address only carries fixed codes (a crafted link can't put words in our mouth); the server's own
+    // explanation comes in a short-lived cookie that only it can set.
+    const result = takeGoogleResult();
+    const detail = result.detail;
     if (failed) {
+      const code = failed.split(":")[0].trim();
       const accounts =
-        failed === "google_wrong_account" ? ` It's for ${params.get("expected")}; you signed in as ${params.get("got")}.` : "";
-      toast.error(`${errorMessage(failed)}${accounts}${detail ? ` ${detail}` : ""}`, { duration: 15_000 });
+        code === "google_wrong_account" && result.expected && result.got
+          ? ` It's for ${result.expected}; you signed in as ${result.got}.`
+          : "";
+      toast.error(`${errorMessage(code)}${accounts}${detail ? ` ${detail}` : ""}`, { duration: 15_000 });
     } else if (params.get("ok") === "1") {
       toast.success("Connected with Google. The mailbox is active: set its sender name and daily cap with Edit.");
     } else {

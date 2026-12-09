@@ -33,7 +33,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { api, type Mailbox, type SmtpSecurity, unwrap } from "@/lib/api/client";
 import { errorMessage } from "@/lib/errors";
 import { startGoogleConnect, useGoogleStatus } from "@/lib/google";
-import { canEdit, useCurrentUser } from "@/lib/session";
+import { canEdit, isAdmin, useCurrentUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
 const DEFAULT_PORT: Record<SmtpSecurity, number> = { SSL: 465, STARTTLS: 587, NONE: 1025 };
@@ -200,15 +200,23 @@ function GoogleWays({
   const status = useGoogleStatus();
   // Until someone picks, show the easiest way that works now: Connect with Google, else the admin connection
   // (just the address), else an App password.
-  const ready: GoogleWay = status.data?.oauth_ready ? "oauth" : status.data?.admin_ready ? "admin" : "app_password";
+  const role = useCurrentUser().role;
+  const admin = canEdit(role);
+  // The admin connection can sign in as any company address, so only admins add mailboxes that way.
+  const adminsOnly = !isAdmin(role);
+  const adminReady = !!status.data?.admin_ready && !adminsOnly;
+  const ready: GoogleWay = status.data?.oauth_ready ? "oauth" : adminReady ? "admin" : "app_password";
   const shown: GoogleWay = way ?? (status.data ? ready : "oauth");
-  const admin = canEdit(useCurrentUser().role);
   const oauthNote = status.data
     ? status.data.oauth_ready
       ? null
       : errorMessage(status.data.oauth_problem ?? "google_oauth_not_set_up")
     : null;
-  const adminNote = status.data && !status.data.admin_ready ? errorMessage("google_admin_not_set_up") : null;
+  const adminNote = adminsOnly
+    ? errorMessage("google_admin_admins_only")
+    : status.data && !status.data.admin_ready
+      ? errorMessage("google_admin_not_set_up")
+      : null;
 
   return (
     <div className="grid gap-5">
@@ -233,7 +241,7 @@ function GoogleWays({
           onSelect={() => setWay("admin")}
           icon={<ShieldCheckIcon />}
           title="Admin connection"
-          note={adminNote ? "Not set up yet" : null}
+          note={adminsOnly ? "Admins only" : adminNote ? "Not set up yet" : null}
         >
           Just type the address. For mailboxes in your company&apos;s Google Workspace.
         </Way>
@@ -253,10 +261,12 @@ function GoogleWays({
           loading={!status.data}
           admin={admin}
           onCancel={done.onCancel}
-          onUseAdmin={status.data?.admin_ready ? () => setWay("admin") : undefined}
+          onUseAdmin={adminReady ? () => setWay("admin") : undefined}
         />
       )}
-      {shown === "admin" && <AdminConnection note={adminNote} loading={!status.data} admin={admin} {...done} />}
+      {shown === "admin" && (
+        <AdminConnection note={adminNote} adminsOnly={adminsOnly} loading={!status.data} admin={admin} {...done} />
+      )}
       {shown === "app_password" && <PasswordForm preset="app_password" {...done} />}
     </div>
   );
@@ -392,11 +402,12 @@ function ConnectWithGoogle({
 function AdminConnection({
   note,
   loading,
+  adminsOnly,
   admin,
   onCancel,
   onSaved,
   onChanged,
-}: Done & { note: string | null; loading: boolean; admin: boolean }) {
+}: Done & { note: string | null; adminsOnly: boolean; loading: boolean; admin: boolean }) {
   const [email, setEmail] = useState("");
   const [displayName, setDisplayName] = useState("");
   const sending = useSendingFields(null);
@@ -430,11 +441,18 @@ function AdminConnection({
           <>
             Once, a Google Workspace admin lets NexaReach use the company&apos;s mailboxes (Settings → Google shows them how).
           </>,
-          <>Then anyone adds a mailbox by typing its address and sender name below. No password, no Google sign-in.</>,
+          <>Then an admin adds a mailbox by typing its address and sender name below. No password, no Google sign-in.</>,
           <>Only for addresses in that Google Workspace (e.g. @fastnexa.us), not other companies&apos; or gmail.com.</>,
         ]}
       />
-      {note && <SetUpFirst note={note} admin={admin} />}
+      {note &&
+        (adminsOnly ? (
+          <Alert>
+            <AlertDescription>{note}</AlertDescription>
+          </Alert>
+        ) : (
+          <SetUpFirst note={note} admin={admin} />
+        ))}
       <SaveErrors error={save.error?.message} failure={null} />
       <div className="grid gap-4 sm:grid-cols-2">
         <EmailField value={email} onChange={setEmail} placeholder="sarah@fastnexa.us" />
@@ -874,7 +892,8 @@ function GoogleSwitch({
   children?: ReactNode;
 }) {
   const status = useGoogleStatus();
-  const admin = canEdit(useCurrentUser().role);
+  const role = useCurrentUser().role;
+  const admin = canEdit(role);
   const connect = useMutation({ mutationFn: () => startGoogleConnect(mailbox.id) });
   const useAdmin = useMutation({
     mutationFn: () =>
@@ -891,7 +910,7 @@ function GoogleSwitch({
     status.data && !status.data.oauth_ready
       ? `Connect with Google: ${errorMessage(status.data.oauth_problem ?? "google_oauth_not_set_up")}`
       : null,
-    status.data && !status.data.admin_ready && mailbox.auth_method !== "GOOGLE_ADMIN"
+    status.data && !status.data.admin_ready && mailbox.auth_method !== "GOOGLE_ADMIN" && isAdmin(role)
       ? `Admin connection: ${errorMessage("google_admin_not_set_up")}`
       : null,
   ].filter(Boolean);
@@ -912,7 +931,7 @@ function GoogleSwitch({
           <LogInIcon data-icon="inline-start" />{" "}
           {connect.isPending ? "Opening Google…" : oauth ? "Reconnect with Google" : "Connect with Google"}
         </Button>
-        {mailbox.auth_method !== "GOOGLE_ADMIN" && (
+        {mailbox.auth_method !== "GOOGLE_ADMIN" && isAdmin(role) && (
           <Button
             type="button"
             variant="outline"

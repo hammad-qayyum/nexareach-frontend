@@ -19,7 +19,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { api, type Schemas, unwrap } from "@/lib/api/client";
 import { ALERT_COUNT_KEY } from "@/lib/deliverability";
 import { formatDate, formatDateTime, formatRelative } from "@/lib/format";
-import { canEdit, useCurrentUser } from "@/lib/session";
+import { canEdit, isAdmin, useCurrentUser } from "@/lib/session";
 
 const SETTINGS_KEY = ["settings", "deals"] as const;
 const STATUS_KEY = ["deals", "status"] as const;
@@ -213,6 +213,8 @@ function StatusCard({ status: s, secretSet }: { status: Schemas["DealsStatusOut"
 
 function ConnectionForm({ initial }: { initial: Schemas["DealsSettingsOut"] }) {
   const queryClient = useQueryClient();
+  // The address decides who must never be emailed and where lead details go: only admins change it.
+  const urlLocked = !isAdmin(useCurrentUser().role);
   const [url, setUrl] = useState(initial.url);
   const [secret, setSecret] = useState("");
   const [enabled, setEnabled] = useState(initial.blocklist_enabled);
@@ -278,7 +280,14 @@ function ConnectionForm({ initial }: { initial: Schemas["DealsSettingsOut"] }) {
         <FieldGroup>
           <Field>
             <FieldLabel htmlFor="deals-url">Deals address</FieldLabel>
-            <Input id="deals-url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://deals.fastnexa.com" />
+            <Input
+              id="deals-url"
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              placeholder="https://deals.fastnexa.com"
+              disabled={urlLocked}
+            />
+            {urlLocked && <FieldDescription>Only an admin can change the Deals address.</FieldDescription>}
           </Field>
           <Field>
             <FieldLabel htmlFor="deals-secret">Shared secret</FieldLabel>
