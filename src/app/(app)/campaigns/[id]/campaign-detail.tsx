@@ -74,6 +74,7 @@ const ALL = "__all__";
 const REPLIED = "REPLIED";
 
 type Action = "start" | "pause" | "resume" | "cancel";
+type StartChoice = Schemas["StartIn"];
 
 export function CampaignDetail() {
   const { id } = useParams<{ id: string }>();
@@ -91,11 +92,16 @@ export function CampaignDetail() {
   });
 
   const act = useMutation({
-    mutationFn: (action: Action) =>
+    mutationFn: ({ action, start }: { action: Action; start?: StartChoice }) =>
       unwrap(
-        api.POST(`/api/campaigns/{campaign_id}/${action}`, { params: { path: { campaign_id: campaignId } } }),
+        action === "start"
+          ? api.POST("/api/campaigns/{campaign_id}/start", {
+              params: { path: { campaign_id: campaignId } },
+              body: start ?? { email_again: [], email_again_all: false },
+            })
+          : api.POST(`/api/campaigns/{campaign_id}/${action}`, { params: { path: { campaign_id: campaignId } } }),
       ),
-    onSuccess: (c, action) => {
+    onSuccess: (c, { action }) => {
       queryClient.setQueryData(["campaigns", campaignId], c);
       queryClient.invalidateQueries({ queryKey: ["campaigns"] });
       const messages: Record<Action, string> = {
@@ -161,12 +167,12 @@ export function CampaignDetail() {
                   </Button>
                 )}
                 {c.status === "RUNNING" && (
-                  <Button variant="outline" onClick={() => act.mutate("pause")} disabled={act.isPending}>
+                  <Button variant="outline" onClick={() => act.mutate({ action: "pause" })} disabled={act.isPending}>
                     <PauseIcon data-icon="inline-start" /> Pause
                   </Button>
                 )}
                 {c.status === "PAUSED" && (
-                  <Button onClick={() => act.mutate("resume")} disabled={act.isPending}>
+                  <Button onClick={() => act.mutate({ action: "resume" })} disabled={act.isPending}>
                     <PlayIcon data-icon="inline-start" /> Resume
                   </Button>
                 )}
@@ -233,29 +239,13 @@ export function CampaignDetail() {
       <AlertDialog open={!!confirm} onOpenChange={(open) => !open && setConfirm(null)}>
         <AlertDialogContent>
           {confirm === "start" ? (
-            <>
-              <AlertDialogHeader>
-                <AlertDialogTitle>Start sending &ldquo;{c.name}&rdquo;?</AlertDialogTitle>
-                <AlertDialogDescription>
-                  Emails go out one at a time from{" "}
-                  {c.mailboxes.length > 3 ? `${c.mailboxes.length} mailboxes` : nameList(c.mailboxes.map((m) => m.email)) || "no mailbox"}, {scheduleSummary(c)}.
-                  People on the do-not-contact list, or emailed in the last 30 days, are skipped
-                  {c.excluded_count > 0 ? `, and the ${c.excluded_count} you left out won't be emailed` : ""}. Save any
-                  edits first, and send yourself a test if you haven&apos;t.
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel>Not yet</AlertDialogCancel>
-                <AlertDialogAction
-                  onClick={() => {
-                    act.mutate("start");
-                    setConfirm(null);
-                  }}
-                >
-                  Start sending
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </>
+            <StartConfirm
+              campaign={c}
+              onStart={(start) => {
+                act.mutate({ action: "start", start });
+                setConfirm(null);
+              }}
+            />
           ) : (
             <>
               <AlertDialogHeader>
@@ -270,7 +260,7 @@ export function CampaignDetail() {
                 <AlertDialogAction
                   variant="destructive"
                   onClick={() => {
-                    act.mutate("cancel");
+                    act.mutate({ action: "cancel" });
                     setConfirm(null);
                   }}
                 >
@@ -898,5 +888,107 @@ function DeliveryTimeline({ events }: { events: Schemas["DeliveryEventOut"][] })
         ))}
       </ol>
     </div>
+  );
+}
+
+
+/** "Start sending?" Lists the people another campaign emailed in the last 30 days: each is only emailed again
+ * if ticked here; the others are skipped. */
+function StartConfirm({ campaign: c, onStart }: { campaign: Campaign; onStart: (start: StartChoice) => void }) {
+  const recent = useQuery({
+    queryKey: ["campaigns", c.id, "recent-contacts"],
+    queryFn: () =>
+      unwrap(api.GET("/api/campaigns/{campaign_id}/recent-contacts", { params: { path: { campaign_id: c.id } } })),
+    staleTime: 0,
+    gcTime: 0,
+  });
+  const [ticked, setTicked] = useState<Set<number>>(new Set());
+  const items = recent.data?.items ?? [];
+  const total = recent.data?.total ?? 0;
+  const allTicked = items.length > 0 && ticked.size === items.length;
+  const toggle = (id: number, on: boolean) =>
+    setTicked((t) => {
+      const next = new Set(t);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  const again = allTicked ? total : ticked.size;
+  const ago = (days: number) => (days === 0 ? "today" : days === 1 ? "yesterday" : `${days} days ago`);
+
+  return (
+    <>
+      <AlertDialogHeader>
+        <AlertDialogTitle>Start sending &ldquo;{c.name}&rdquo;?</AlertDialogTitle>
+        <AlertDialogDescription>
+          Emails go out one at a time from{" "}
+          {c.mailboxes.length > 3 ? `${c.mailboxes.length} mailboxes` : nameList(c.mailboxes.map((m) => m.email)) || "no mailbox"}, {scheduleSummary(c)}.
+          People on the do-not-contact list are skipped
+          {c.excluded_count > 0 ? `, and the ${c.excluded_count} you left out won't be emailed` : ""}. Save any edits
+          first, and send yourself a test if you haven&apos;t.
+        </AlertDialogDescription>
+      </AlertDialogHeader>
+
+      {recent.isPending && <p className="text-sm text-muted-foreground">Checking who was emailed recently…</p>}
+      {recent.error && (
+        <p className="text-sm text-destructive">Couldn&apos;t check who was emailed recently: {recent.error.message}</p>
+      )}
+      {total > 0 && (
+        <section className="grid gap-2" aria-label="Emailed recently">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <p className="text-sm font-medium">
+              {total === 1 ? "1 person was" : `${total.toLocaleString()} people were`} emailed in the last{" "}
+              {recent.data?.days} days
+            </p>
+            <Button
+              type="button"
+              variant="link"
+              size="sm"
+              className="h-auto p-0"
+              onClick={() => setTicked(allTicked ? new Set() : new Set(items.map((p) => p.lead_id)))}
+            >
+              {allTicked ? "Untick all" : "Tick all"}
+            </Button>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Tick the ones to email again. The others are skipped.
+            {total > items.length ? ` Showing the latest ${items.length.toLocaleString()}; "Tick all" includes everyone.` : ""}
+          </p>
+          <ul className="max-h-64 divide-y overflow-y-auto rounded-md border">
+            {items.map((p) => (
+              <li key={p.lead_id}>
+                <Label className="flex cursor-pointer items-start gap-3 px-3 py-2 font-normal">
+                  <Checkbox
+                    className="mt-0.5"
+                    checked={ticked.has(p.lead_id)}
+                    onCheckedChange={(on) => toggle(p.lead_id, on === true)}
+                  />
+                  <span className="grid min-w-0 gap-0.5">
+                    <span className="truncate text-sm">{p.name ? `${p.name} · ${p.email}` : p.email}</span>
+                    <span className="text-xs text-muted-foreground">
+                      Emailed {ago(p.days_ago)} ({formatDateTime(p.last_emailed_at)}) by &ldquo;{p.campaign_name}&rdquo;
+                    </span>
+                  </span>
+                </Label>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <AlertDialogFooter>
+        <AlertDialogCancel>Not yet</AlertDialogCancel>
+        <AlertDialogAction
+          disabled={recent.isPending}
+          onClick={() =>
+            onStart({ email_again: allTicked ? [] : [...ticked], email_again_all: allTicked && total > 0 })
+          }
+        >
+          {total > 0 && again > 0
+            ? `Start, emailing ${again === 1 ? "1 person" : `${again.toLocaleString()} people`} again`
+            : "Start sending"}
+        </AlertDialogAction>
+      </AlertDialogFooter>
+    </>
   );
 }
