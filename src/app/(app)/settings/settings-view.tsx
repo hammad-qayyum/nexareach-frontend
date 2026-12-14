@@ -5,6 +5,7 @@ import { ChevronRightIcon } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
+import { DayOffList } from "@/components/day-off-list";
 import { PageHeader } from "@/components/page-header";
 import { SearchableSelect } from "@/components/searchable-select";
 import { QueryError } from "@/components/query-error";
@@ -46,6 +47,7 @@ export function SettingsView() {
         <FooterForm key={`${footer.data.business_name}|${footer.data.postal_address}`} initial={footer.data} />
       )}
       <EmailFooter postalAddress={footer.data?.postal_address ?? ""} />
+      <Holidays />
       <WarmupHours />
       {me.role === "ADMIN" && <InviteEmails />}
       {canEdit(me.role) && <Integrations />}
@@ -435,6 +437,54 @@ function WarmupHoursForm({ initial }: { initial: Schemas["ScheduleIO"] }) {
       {editable && (
         <CardFooter className="justify-end">
           <Button onClick={() => save.mutate()} disabled={save.isPending || unchanged || invalid}>
+            {save.isPending ? "Saving…" : "Save"}
+          </Button>
+        </CardFooter>
+      )}
+    </Card>
+  );
+}
+
+const HOLIDAYS_KEY = ["settings", "holidays"] as const;
+
+/** Company-wide days off: no campaign sends on them. */
+function Holidays() {
+  const holidays = useQuery({ queryKey: HOLIDAYS_KEY, queryFn: () => unwrap(api.GET("/api/settings/holidays")) });
+  if (holidays.error) return <QueryError error={holidays.error} onRetry={() => holidays.refetch()} />;
+  if (holidays.isPending) return <Skeleton className="h-40 max-w-2xl" />;
+  const days = holidays.data.days ?? [];
+  return <HolidaysForm key={days.join(",")} initial={days} />;
+}
+
+function HolidaysForm({ initial }: { initial: string[] }) {
+  const editable = canEdit(useCurrentUser().role);
+  const queryClient = useQueryClient();
+  const [days, setDays] = useState(initial);
+  const save = useMutation({
+    mutationFn: () => unwrap(api.PUT("/api/settings/holidays", { body: { days } })),
+    onSuccess: (data) => {
+      queryClient.setQueryData(HOLIDAYS_KEY, data);
+      toast.success(data.days?.length ? "Holidays saved." : "Holidays cleared.");
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  const unchanged = days.join(",") === initial.join(",");
+
+  return (
+    <Card className="max-w-2xl">
+      <CardHeader>
+        <CardTitle>Holidays</CardTitle>
+        <CardDescription>
+          No campaign sends on these days, first emails or follow-ups. Anything due on a holiday goes out on the next
+          sending day. Each campaign can add its own extra days too. Warm-up isn&apos;t affected.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <DayOffList id="company-holidays" value={days} onChange={setDays} disabled={!editable} />
+      </CardContent>
+      {editable && (
+        <CardFooter className="justify-end">
+          <Button onClick={() => save.mutate()} disabled={save.isPending || unchanged}>
             {save.isPending ? "Saving…" : "Save"}
           </Button>
         </CardFooter>

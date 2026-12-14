@@ -1,9 +1,12 @@
 "use client";
 
+import { dayOffLabel } from "@/components/day-off-list";
 import { nameList } from "@/components/long-list";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeftIcon,
+  CalendarClockIcon,
+  CopyIcon,
   DownloadIcon,
   InboxIcon,
   MessageSquareReplyIcon,
@@ -14,7 +17,7 @@ import {
   XIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/page-header";
@@ -54,6 +57,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { api, type Campaign, type Recipient, type RecipientStatus, type Schemas, unwrap } from "@/lib/api/client";
 import { DELIVERY_SOURCE, DELIVERY_STATUS, type DeliveryStatus } from "@/lib/deliverability";
 import { dealsStage, usd } from "@/lib/deals";
+import { errorMessage } from "@/lib/errors";
 import { formatDateTime, formatRelative } from "@/lib/format";
 import { canEdit, useCurrentUser } from "@/lib/session";
 import { Audience } from "../audience";
@@ -74,8 +78,10 @@ const ALL = "__all__";
 // A filter on top of the statuses: people who answered.
 const REPLIED = "REPLIED";
 
-type Action = "start" | "pause" | "resume" | "cancel";
+type Action = "start" | "schedule" | "unschedule" | "pause" | "resume" | "cancel";
 type StartChoice = Schemas["StartIn"];
+/** Start now, or (with startAt, an ISO time) start by itself later. */
+type StartRequest = StartChoice & { startAt?: string };
 
 export function CampaignDetail() {
   const { id } = useParams<{ id: string }>();
@@ -83,6 +89,7 @@ export function CampaignDetail() {
   const me = useCurrentUser();
   const editable = canEdit(me.role);
   const queryClient = useQueryClient();
+  const router = useRouter();
   const [confirm, setConfirm] = useState<"start" | "cancel" | null>(null);
   const [testOpen, setTestOpen] = useState(false);
 
@@ -93,15 +100,17 @@ export function CampaignDetail() {
   });
 
   const act = useMutation({
-    mutationFn: ({ action, start }: { action: Action; start?: StartChoice }) =>
-      unwrap(
-        action === "start"
-          ? api.POST("/api/campaigns/{campaign_id}/start", {
-              params: { path: { campaign_id: campaignId } },
-              body: start ?? { email_again: [], email_again_all: false },
-            })
-          : api.POST(`/api/campaigns/{campaign_id}/${action}`, { params: { path: { campaign_id: campaignId } } }),
-      ),
+    mutationFn: ({ action, start }: { action: Action; start?: StartRequest }) => {
+      const path = { params: { path: { campaign_id: campaignId } } };
+      const choice = { email_again: start?.email_again ?? [], email_again_all: start?.email_again_all ?? false };
+      if (action === "start") return unwrap(api.POST("/api/campaigns/{campaign_id}/start", { ...path, body: choice }));
+      if (action === "schedule")
+        return unwrap(
+          api.POST("/api/campaigns/{campaign_id}/schedule", { ...path, body: { ...choice, start_at: start!.startAt! } }),
+        );
+      if (action === "unschedule") return unwrap(api.DELETE("/api/campaigns/{campaign_id}/schedule", path));
+      return unwrap(api.POST(`/api/campaigns/{campaign_id}/${action}`, path));
+    },
     onSuccess: (c, { action }) => {
       queryClient.setQueryData(["campaigns", campaignId], c);
       queryClient.invalidateQueries({ queryKey: ["campaigns"] });
@@ -110,11 +119,24 @@ export function CampaignDetail() {
           c.status === "COMPLETED"
             ? "Nobody left to email: everyone was skipped."
             : `Started. ${c.counts.waiting.toLocaleString()} emails are queued.`,
+        schedule: c.scheduled_start_at ? `Scheduled: it starts by itself ${formatDateTime(c.scheduled_start_at)}.` : "Scheduled.",
+        unschedule: "It won't start by itself. Start it whenever you're ready.",
         pause: "Paused. Nothing more is sent until you resume.",
         resume: "Sending again.",
         cancel: "Cancelled. Emails not yet sent won't go out.",
       };
       toast.success(messages[action]);
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const copy = useMutation({
+    mutationFn: () =>
+      unwrap(api.POST("/api/campaigns/{campaign_id}/copy", { params: { path: { campaign_id: campaignId } } })),
+    onSuccess: (c) => {
+      queryClient.invalidateQueries({ queryKey: ["campaigns"] });
+      toast.success(`Copied as “${c.name}”. Rename it and check the details before starting.`);
+      router.push(`/campaigns/${c.id}`);
     },
     onError: (e) => toast.error(e.message),
   });
@@ -157,6 +179,9 @@ export function CampaignDetail() {
           actions={
             editable && (
               <>
+                <Button variant="ghost" onClick={() => copy.mutate()} disabled={copy.isPending}>
+                  <CopyIcon data-icon="inline-start" /> {copy.isPending ? "Copying…" : "Copy"}
+                </Button>
                 {(c.status === "DRAFT" || c.status === "RUNNING" || c.status === "PAUSED") && (
                   <Button variant="outline" onClick={() => setTestOpen(true)}>
                     <SendIcon data-icon="inline-start" /> Send test
@@ -164,7 +189,7 @@ export function CampaignDetail() {
                 )}
                 {c.status === "DRAFT" && (
                   <Button onClick={() => setConfirm("start")} disabled={act.isPending}>
-                    <PlayIcon data-icon="inline-start" /> Start sending
+                    <PlayIcon data-icon="inline-start" /> {c.scheduled_start_at ? "Start or reschedule" : "Start sending"}
                   </Button>
                 )}
                 {c.status === "RUNNING" && (
@@ -187,6 +212,41 @@ export function CampaignDetail() {
           }
         />
       </div>
+
+      {c.status === "DRAFT" && c.scheduled_start_at && (
+        <Card>
+          <CardContent className="flex flex-wrap items-center justify-between gap-3">
+            <p className="flex items-center gap-2 text-sm">
+              <CalendarClockIcon className="size-4 text-muted-foreground" aria-hidden />
+              <span>
+                Starts by itself <strong>{formatDateTime(c.scheduled_start_at)}</strong> (
+                {formatRelative(c.scheduled_start_at)}){c.scheduled_by ? `, set by ${c.scheduled_by}` : ""}. The same
+                checks as starting now run then; until then you can still edit it.
+              </span>
+            </p>
+            {editable && (
+              <Button variant="outline" size="sm" onClick={() => act.mutate({ action: "unschedule" })} disabled={act.isPending}>
+                Don&apos;t start by itself
+              </Button>
+            )}
+          </CardContent>
+        </Card>
+      )}
+      {c.status === "DRAFT" && !c.scheduled_start_at && c.scheduled_start_failed && (
+        <Card className="border-destructive/50">
+          <CardContent className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-destructive">
+              The scheduled start didn&apos;t go ahead: {errorMessage(c.scheduled_start_failed)} It&apos;s still a
+              draft. Fix it, then start it or pick a new time.
+            </p>
+            {editable && (
+              <Button variant="ghost" size="sm" onClick={() => act.mutate({ action: "unschedule" })} disabled={act.isPending}>
+                Dismiss
+              </Button>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       {started && <ProgressCard campaign={c} />}
 
@@ -247,7 +307,7 @@ export function CampaignDetail() {
             <StartConfirm
               campaign={c}
               onStart={(start) => {
-                act.mutate({ action: "start", start });
+                act.mutate({ action: start.startAt ? "schedule" : "start", start });
                 setConfirm(null);
               }}
             />
@@ -715,6 +775,7 @@ function Summary({ campaign: c }: { campaign: Campaign }) {
     ["When", scheduleSummary(c)],
     ["Gap between emails", `${c.gap_min_seconds / 60}–${c.gap_max_seconds / 60} minutes per mailbox`],
     ["Local time", c.use_lead_timezone ? "Each lead's own timezone" : "The campaign's timezone for everyone"],
+    ["Extra days off", c.holidays.length ? c.holidays.map(dayOffLabel).join(", ") : "None (company holidays still apply)"],
     ["Format", c.body_format === "HTML" ? "Rich text (with a plain-text copy)" : "Plain text"],
     [
       "Follow-ups",
@@ -899,7 +960,28 @@ function DeliveryTimeline({ events }: { events: Schemas["DeliveryEventOut"][] })
 
 /** "Start sending?" Lists the people another campaign emailed in the last 30 days: each is only emailed again
  * if ticked here; the others are skipped. */
-function StartConfirm({ campaign: c, onStart }: { campaign: Campaign; onStart: (start: StartChoice) => void }) {
+/** "2026-12-15T09:00" (a datetime-local value) for tomorrow at 09:00 in the browser's time. */
+function tomorrowNine(): string {
+  const d = new Date();
+  d.setDate(d.getDate() + 1);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T09:00`;
+}
+
+function StartConfirm({ campaign: c, onStart }: { campaign: Campaign; onStart: (start: StartRequest) => void }) {
+  const [when, setWhen] = useState<"now" | "later">(c.scheduled_start_at ? "later" : "now");
+  const [laterAt, setLaterAt] = useState(() => {
+    if (!c.scheduled_start_at) return tomorrowNine();
+    const d = new Date(c.scheduled_start_at);
+    const pad = (n: number) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  });
+  // When the popup opened: the start must be a few minutes after that (the server checks again).
+  const [openedAt] = useState(() => Date.now());
+  const laterDate = laterAt ? new Date(laterAt) : null;
+  const laterInvalid =
+    when === "later" &&
+    (!laterDate || Number.isNaN(laterDate.getTime()) || laterDate.getTime() < openedAt + 2 * 60_000);
   const recent = useQuery({
     queryKey: ["campaigns", c.id, "recent-contacts"],
     queryFn: () =>
@@ -981,17 +1063,57 @@ function StartConfirm({ campaign: c, onStart }: { campaign: Campaign; onStart: (
         </section>
       )}
 
+      {/* Plain-block fieldset with the grid inside: Safari breaks a grid fieldset with a legend. */}
+      <fieldset className="min-w-0">
+        <legend className="mb-2 text-sm font-medium">When</legend>
+        <div className="grid gap-2">
+        <Label className="flex items-center gap-2 font-normal">
+          <input type="radio" name="start-when" checked={when === "now"} onChange={() => setWhen("now")} />
+          Now
+        </Label>
+        <Label className="flex flex-wrap items-center gap-2 font-normal">
+          <input type="radio" name="start-when" checked={when === "later"} onChange={() => setWhen("later")} />
+          Later, on
+          <Input
+            type="datetime-local"
+            aria-label="Start time"
+            value={laterAt}
+            onChange={(e) => {
+              setLaterAt(e.target.value);
+              setWhen("later");
+            }}
+            className="h-8 w-auto"
+          />
+        </Label>
+        {when === "later" && (
+          <p className={laterInvalid ? "text-xs text-destructive" : "text-xs text-muted-foreground"}>
+            {laterInvalid
+              ? "Pick a time at least a few minutes from now."
+              : `Your time. It starts by itself then, with the same checks as now; anyone emailed by another campaign in between is skipped unless you tick "Tick all". The first emails go out in the campaign's sending hours.`}
+          </p>
+        )}
+        </div>
+      </fieldset>
+
       <AlertDialogFooter>
         <AlertDialogCancel>Not yet</AlertDialogCancel>
         <AlertDialogAction
-          disabled={recent.isPending}
+          disabled={recent.isPending || laterInvalid}
           onClick={() =>
-            onStart({ email_again: allTicked ? [] : [...ticked], email_again_all: allTicked && total > 0 })
+            onStart({
+              email_again: allTicked ? [] : [...ticked],
+              email_again_all: allTicked && total > 0,
+              ...(when === "later" && laterDate ? { startAt: laterDate.toISOString() } : {}),
+            })
           }
         >
-          {total > 0 && again > 0
-            ? `Start, emailing ${again === 1 ? "1 person" : `${again.toLocaleString()} people`} again`
-            : "Start sending"}
+          {when === "later"
+            ? laterDate && !laterInvalid
+              ? `Start on ${formatDateTime(laterDate.toISOString())}`
+              : "Start later"
+            : total > 0 && again > 0
+              ? `Start, emailing ${again === 1 ? "1 person" : `${again.toLocaleString()} people`} again`
+              : "Start sending"}
         </AlertDialogAction>
       </AlertDialogFooter>
     </>

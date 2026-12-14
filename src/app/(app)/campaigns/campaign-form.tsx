@@ -5,6 +5,7 @@ import type { Editor } from "@tiptap/react";
 import { EyeIcon, PlusIcon, Trash2Icon, TriangleAlertIcon } from "lucide-react";
 import Link from "next/link";
 import { type ReactNode, useMemo, useRef, useState } from "react";
+import { DayOffList } from "@/components/day-off-list";
 import { PickList } from "@/components/long-list";
 import { RichEditor, textToHtml } from "@/components/rich-editor";
 import { SearchableSelect } from "@/components/searchable-select";
@@ -24,6 +25,7 @@ import { api, type Campaign, type Schemas, unwrap } from "@/lib/api/client";
 import { draftStatusText, type Restored, useAutoDraft, useRestoredDraft } from "@/lib/drafts";
 import { formatDateTime } from "@/lib/format";
 import { useMe } from "@/lib/session";
+import { spamCheck } from "@/lib/spam-check";
 import { cn } from "@/lib/utils";
 
 export type FollowUp = { delay_days: number; body: string };
@@ -45,6 +47,8 @@ export type CampaignValues = {
   send_days: number[];
   start_hour: number;
   end_hour: number;
+  /** Extra days off for this campaign (ISO dates), on top of the company holidays in Settings. */
+  holidays: string[];
   /** Deals' service for leads from this campaign ("" = none), sent when a reply is handed over. */
   deals_service_key: string;
 };
@@ -116,6 +120,7 @@ function initialValues(c: Campaign | undefined, groupId: number | null): Campaig
     send_days: c?.send_days ?? [0, 1, 2, 3, 4],
     start_hour: c?.start_hour ?? 9,
     end_hour: c?.end_hour ?? 17,
+    holidays: c?.holidays ?? [],
     deals_service_key: c?.deals_service_key ?? "",
   };
 }
@@ -587,6 +592,12 @@ function CampaignFormBody({
               {preview.error && <p className="text-sm text-destructive">{preview.error.message}</p>}
               {preview.data && <Preview data={preview.data} />}
             </div>
+            <SpamCheck
+              subject={v.subject}
+              body={v.body}
+              html={v.body_format === "HTML"}
+              followUps={v.follow_ups_enabled ? v.follow_ups.map((f) => f.body) : []}
+            />
           </FieldGroup>
         </CardContent>
       </Card>
@@ -860,6 +871,17 @@ function CampaignFormBody({
                   : ""}
               </FieldDescription>
             )}
+            <Field>
+              <FieldLabel htmlFor="c-holidays">Extra days off</FieldLabel>
+              <DayOffList id="c-holidays" value={v.holidays} onChange={(days) => set("holidays", days)} />
+              <FieldDescription>
+                Nothing from this campaign goes out on these days, on top of the company holidays in{" "}
+                <Link href="/settings" className="underline underline-offset-4">
+                  Settings
+                </Link>
+                . Anything due on a day off goes out on the next sending day.
+              </FieldDescription>
+            </Field>
           </FieldGroup>
         </CardContent>
       </Card>
@@ -1058,4 +1080,37 @@ export function EmailHtml({ html }: { html: string }) {
     p{margin:0 0 .75em} ul,ol{margin:0 0 .75em;padding-left:1.25rem} a{color:#2f5bd3}
   </style></head><body>${html}</body></html>`;
   return <iframe title="Email preview" sandbox="" srcDoc={doc} className="h-72 w-full rounded-md border bg-white" />;
+}
+
+/** Warns about words and habits spam filters weigh. Never blocks anything. */
+function SpamCheck({ subject, body, html, followUps }: { subject: string; body: string; html: boolean; followUps: string[] }) {
+  const result = useMemo(() => spamCheck({ subject, body, html, followUps }), [subject, body, html, followUps]);
+  if (!subject.trim() && !body.trim()) return null;
+  const tone =
+    result.level === "good"
+      ? { label: "Looks good", className: "border-border" }
+      : result.level === "some"
+        ? { label: "A few things to look at", className: "border-amber-500/50" }
+        : { label: "Likely to land in spam", className: "border-destructive/60" };
+  return (
+    <div className={cn("grid gap-2 rounded-md border p-3 text-sm", tone.className)} aria-live="polite">
+      <div className="flex items-center gap-2 font-medium">
+        {result.level !== "good" && <TriangleAlertIcon className="size-4 text-amber-600" aria-hidden />}
+        Spam check: {tone.label}
+      </div>
+      {result.issues.length === 0 ? (
+        <p className="text-muted-foreground">No spam-filter words, capitals or link-heavy parts found.</p>
+      ) : (
+        <ul className="grid list-disc gap-1 pl-5 text-muted-foreground">
+          {result.issues.map((i) => (
+            <li key={i.text}>{i.text}</li>
+          ))}
+        </ul>
+      )}
+      <p className="text-xs text-muted-foreground">
+        Checks the subject{followUps.length ? ", the email and the follow-ups" : " and the email"}. It&apos;s a guide
+        only: you can still start the campaign.
+      </p>
+    </div>
+  );
 }
