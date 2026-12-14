@@ -30,6 +30,7 @@ import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
 import { api, type Mailbox, type SmtpSecurity, unwrap } from "@/lib/api/client";
 import { errorMessage } from "@/lib/errors";
 import { startGoogleConnect, useGoogleStatus } from "@/lib/google";
@@ -1036,19 +1037,36 @@ function NameField({ value, onChange, placeholder }: { value: string; onChange: 
   );
 }
 
-/** Daily cap and ramp-up: the same for every kind of mailbox. */
+/** Signature, daily cap and ramp-up: the same for every kind of mailbox. */
 function useSendingFields(mailbox: Mailbox | null) {
+  const [signature, setSignature] = useState(mailbox?.signature ?? "");
   const [cap, setCap] = useState(String(mailbox?.daily_cap ?? 40));
   // Ramp-up: on for a new mailbox; off means it uses its full daily cap from day one.
   const [rampUp, setRampUp] = useState(mailbox?.ramp_up_enabled ?? true);
   const [rampStart, setRampStart] = useState(String(mailbox?.ramp_start_limit ?? 5));
   const values = {
+    signature,
     daily_cap: Number(cap),
     ramp_up_enabled: rampUp,
     ramp_start_limit: Math.max(1, Number(rampStart) || 5),
   };
   const fields = (
     <>
+      <Field>
+        <FieldLabel htmlFor="mb-signature">Signature</FieldLabel>
+        <Textarea
+          id="mb-signature"
+          value={signature}
+          onChange={(e) => setSignature(e.target.value)}
+          placeholder={"Sarah Malik\nBusiness Development, FastNexa\nfastnexa.com"}
+          maxLength={1000}
+          rows={3}
+        />
+        <FieldDescription>
+          Added at the end of every campaign email and follow-up from this mailbox, above the opt-out line. Plain text;
+          keep it to a few lines. Leave empty for none.
+        </FieldDescription>
+      </Field>
       <Field>
         <FieldLabel htmlFor="mb-cap">Daily cap</FieldLabel>
         <Input

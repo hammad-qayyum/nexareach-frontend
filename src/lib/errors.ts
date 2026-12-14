@@ -51,6 +51,8 @@ const MESSAGES: Record<string, string> = {
   campaign_not_editable: "Pause the campaign before changing it. The recipient list can't change once it has started.",
   campaign_not_draft: "This campaign has already been started.",
   content_missing: "Write a subject and a message first.",
+  schedule_too_soon: "Pick a start time at least a few minutes from now, or start now instead.",
+  schedule_too_far: "Pick a start time within the next 3 months.",
   follow_up_empty: "One of the follow-ups has no text. Write it, or remove that follow-up.",
   recipient_not_found: "That recipient isn't part of this campaign.",
   not_sent: "Their email hasn't been sent yet, so there's nothing to reply to.",

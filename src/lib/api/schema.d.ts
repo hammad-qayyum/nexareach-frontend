@@ -480,6 +480,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/settings/holidays": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Holidays */
+        get: operations["read_holidays_api_settings_holidays_get"];
+        /** Update Holidays */
+        put: operations["update_holidays_api_settings_holidays_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/groups": {
         parameters: {
             query?: never;
@@ -858,6 +876,52 @@ export interface paths {
         put?: never;
         /** Start Campaign */
         post: operations["start_campaign_api_campaigns__campaign_id__start_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/campaigns/{campaign_id}/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Schedule Start
+         * @description Start later: the draft starts by itself at start_at, with the same checks as starting now (they
+         *     run again then). Scheduling again moves the time.
+         */
+        post: operations["schedule_start_api_campaigns__campaign_id__schedule_post"];
+        /**
+         * Cancel Schedule
+         * @description Don't start by itself after all (also clears the note about a scheduled start that failed).
+         */
+        delete: operations["cancel_schedule_api_campaigns__campaign_id__schedule_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/campaigns/{campaign_id}/copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Copy Campaign
+         * @description A new draft with the same emails, follow-ups, settings, lead groups, mailboxes and left-out leads.
+         *     Nothing about who was emailed is copied.
+         */
+        post: operations["copy_campaign_api_campaigns__campaign_id__copy_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2345,6 +2409,8 @@ export interface components {
              * @default false
              */
             use_lead_timezone: boolean;
+            /** Holidays */
+            holidays?: string[];
             /** Name */
             name: string;
             /**
@@ -2409,6 +2475,8 @@ export interface components {
             end_hour: number;
             /** Use Lead Timezone */
             use_lead_timezone: boolean;
+            /** Holidays */
+            holidays: string[];
             /** Deals Service Key */
             deals_service_key?: string | null;
             /** Excluded Count */
@@ -2423,6 +2491,12 @@ export interface components {
              */
             created_at: string;
             counts: components["schemas"]["Counts"];
+            /** Scheduled Start At */
+            scheduled_start_at?: string | null;
+            /** Scheduled By */
+            scheduled_by?: string | null;
+            /** Scheduled Start Failed */
+            scheduled_start_failed?: string | null;
             /** Company Holds */
             company_holds?: components["schemas"]["CompanyHold"][];
         };
@@ -2469,6 +2543,8 @@ export interface components {
             start_hour?: number | null;
             /** End Hour */
             end_hour?: number | null;
+            /** Holidays */
+            holidays?: string[] | null;
             /** Deals Service Key */
             deals_service_key?: string | null;
         };
@@ -3513,6 +3589,11 @@ export interface components {
             imap_port?: number | null;
             status?: components["schemas"]["MailboxStatus"] | null;
         };
+        /** HolidaySettings */
+        HolidaySettings: {
+            /** Days */
+            days?: string[];
+        };
         /** ImportIn */
         ImportIn: {
             /** Name */
@@ -3804,6 +3885,11 @@ export interface components {
             /** Display Name */
             display_name: string;
             /**
+             * Signature
+             * @default
+             */
+            signature: string;
+            /**
              * Auth Method
              * @default PASSWORD
              * @enum {string}
@@ -3854,6 +3940,8 @@ export interface components {
             email: string;
             /** Display Name */
             display_name: string;
+            /** Signature */
+            signature: string;
             /** Smtp Host */
             smtp_host: string;
             /** Smtp Port */
@@ -3939,6 +4027,8 @@ export interface components {
         MailboxUpdateIn: {
             /** Display Name */
             display_name?: string | null;
+            /** Signature */
+            signature?: string | null;
             /** Smtp Host */
             smtp_host?: string | null;
             /** Smtp Port */
@@ -4613,6 +4703,21 @@ export interface components {
             start_hour: number;
             /** End Hour */
             end_hour: number;
+        };
+        /** ScheduleStartIn */
+        ScheduleStartIn: {
+            /** Email Again */
+            email_again?: number[];
+            /**
+             * Email Again All
+             * @default false
+             */
+            email_again_all: boolean;
+            /**
+             * Start At
+             * Format: date-time
+             */
+            start_at: string;
         };
         /** ScoreSettingsIO */
         ScoreSettingsIO: {
@@ -5891,6 +5996,59 @@ export interface operations {
             };
         };
     };
+    read_holidays_api_settings_holidays_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HolidaySettings"];
+                };
+            };
+        };
+    };
+    update_holidays_api_settings_holidays_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HolidaySettings"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HolidaySettings"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_groups_api_groups_get: {
         parameters: {
             query?: never;
@@ -6685,6 +6843,103 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    schedule_start_api_campaigns__campaign_id__schedule_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScheduleStartIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_schedule_api_campaigns__campaign_id__schedule_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    copy_campaign_api_campaigns__campaign_id__copy_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };

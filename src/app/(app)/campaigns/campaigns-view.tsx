@@ -16,7 +16,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api, type Campaign, unwrap } from "@/lib/api/client";
 import { DRAFTS_KEY, type DraftKind, deleteDraft } from "@/lib/drafts";
-import { formatDate, formatRelative } from "@/lib/format";
+import { formatDate, formatDateTime, formatRelative } from "@/lib/format";
 import { canEdit, useCurrentUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { CampaignStatusBadge } from "./campaign-status";
@@ -140,6 +140,11 @@ export function CampaignsView() {
                   </TableCell>
                   <TableCell>
                     <CampaignStatusBadge status={c.status} />
+                    {c.status === "DRAFT" && c.scheduled_start_at && (
+                      <div className="mt-1 text-xs whitespace-nowrap text-muted-foreground">
+                        Starts {formatDateTime(c.scheduled_start_at)}
+                      </div>
+                    )}
                   </TableCell>
                   <TableCell>
                     {c.status === "DRAFT" ? (
